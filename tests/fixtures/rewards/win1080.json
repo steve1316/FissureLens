@@ -1,0 +1,19 @@
+{
+    "window": [
+        1920,
+        1080
+    ],
+    "origin": [
+        470,
+        400
+    ],
+    "hud": 1.0,
+    "theme": "unknown",
+    "hdr": false,
+    "names": [
+        "Lex Prime Receiver",
+        "Perigale Prime Receiver",
+        "2X Forma Blueprint",
+        "Burston Prime Barrel"
+    ]
+}
