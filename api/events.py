@@ -8,6 +8,7 @@ import time
 from typing import NamedTuple
 
 from api.capture.window import GameWindow
+from api.catalog.catalog import NOT_TRADABLE
 from api.layout.fit import Window
 from api.layout.fit import base_scale
 from api.layout.fit import card_box
@@ -63,10 +64,8 @@ def find_note(reward: Reward) -> str | None:
     """
     if not reward.item:
         return "unsure"
-    if not reward.item.slug:
-        return "not_tradable"
     if not reward.price:
-        return "no_price"
+        return "not_tradable" if reward.item.name in NOT_TRADABLE else "no_price"
     if reward.price.kind == ASKING:
         return "asking"
     return "few_sales" if reward.price.thin else None

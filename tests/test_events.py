@@ -14,21 +14,22 @@ from api.prices.book import SOLD
 from api.prices.book import Price
 
 
-def reward(index: int, platinum: float | None, ducats: int = 0, slug: str | None = "slug", kind: str = SOLD, volume: int = 50) -> Reward:
+def reward(index: int, platinum: float | None, ducats: int = 0, slug: str | None = "slug", name: str = "name", kind: str = SOLD, volume: int = 50) -> Reward:
     """Make a reward.
 
     Args:
         index: The card's place from the left.
         platinum: The price, or `None` for an item without one.
         ducats: What Baro's kiosk pays.
-        slug: The item's name on the market, or `None` when it cannot be traded.
+        slug: The item's name on the market, or `None` when the market does not list it.
+        name: The item's name.
         kind: `sold` or `asking`.
         volume: How many copies are behind the price.
 
     Returns:
         The reward.
     """
-    return Reward(index, Item("name", slug, slug, ducats, False), 100, None if platinum is None else Price(kind, platinum, volume, 0))
+    return Reward(index, Item(name, slug, slug, ducats, False), 100, None if platinum is None else Price(kind, platinum, volume, 0))
 
 
 def unsure(index: int) -> Reward:
@@ -65,7 +66,14 @@ def test_best_pick(rewards: list[Reward], best: int | None) -> None:
 
 def test_weak_prices_have_a_note() -> None:
     """Every reason to doubt a price gets its own note, and an unsure card shows no name and no price."""
-    rewards = [reward(0, 12), reward(1, 12, volume=2), reward(2, 12, kind=ASKING), reward(3, None), reward(4, None, slug=None), unsure(5)]
+    rewards = [reward(0, 12), reward(1, 12, volume=2), reward(2, 12, kind=ASKING), reward(3, None), reward(4, None, slug=None, name="Riven Sliver"), unsure(5)]
     cards = make_cards(Reading(Layout(1, 6), rewards), Window(1920, 1080))
     assert [card.note for card in cards] == [None, "few_sales", "asking", "no_price", "not_tradable", "unsure"]
     assert (cards[5].name, cards[5].platinum, cards[5].ducats, cards[5].best) == (None, None, None, False)
+
+
+def test_new_item_is_not_called_untradable() -> None:
+    """The market can be late with a new item. Only the rewards that really cannot be traded say so."""
+    rewards = [reward(0, None, slug=None, name="Newframe Prime Blueprint"), reward(1, None, slug=None, name="Forma Blueprint")]
+    cards = make_cards(Reading(Layout(1, 2), rewards), Window(1920, 1080))
+    assert [card.note for card in cards] == ["no_price", "not_tradable"]

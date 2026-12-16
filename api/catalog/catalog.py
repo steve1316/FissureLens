@@ -19,6 +19,8 @@ VERSIONS_URL = f"{MARKET_URL}/v2/versions"
 ITEMS_URL = f"{MARKET_URL}/v2/items"
 CATALOG_LIFETIME_S = 24 * 3600
 BUNDLED_FILE = Path(__file__).resolve().parent / "bundled.json"
+# The only rewards that cannot be traded. Any other one that the market does not list is too new for it.
+NOT_TRADABLE = {"1200X Kuva", "2X Forma Blueprint", "Exilus Weapon Adapter Blueprint", "Forma Blueprint", "Riven Sliver"}
 
 # Files in the cache folder. The state is written last, so a half-finished refresh is never trusted.
 RELICS_FILE = "relics.json"
@@ -34,7 +36,7 @@ class Item(NamedTuple):
 
     # The English name, as the drop tables spell it.
     name: str
-    # The item's name in warframe.market addresses. `None` means it cannot be traded.
+    # The item's name in warframe.market addresses. `None` means that it is not listed there.
     slug: str | None
     # The item's id on warframe.market.
     market_id: str | None
