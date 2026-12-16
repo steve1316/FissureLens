@@ -1,0 +1,40 @@
+[project]
+name = "fissurelens"
+version = "0.1.0"
+description = "A Windows overlay that prices Warframe relic rewards."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi==0.168.1",
+    "httpx==0.29.0",
+    "numpy==2.5.5",
+    "onnxruntime==1.32.0",
+    "pillow==13.0.0",
+    "rapidfuzz==3.14.7",
+    "rapidocr==3.10.1",
+    "uvicorn==0.58.0",
+    "websockets==17.4",
+]
+
+[project.optional-dependencies]
+dev = ["pytest==9.2.0", "ruff==0.17.7"]
+
+[tool.ruff]
+line-length = 200
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["B", "D", "E", "F", "I", "UP", "W"]
+ignore = ["D104"]
+
+[tool.ruff.lint.pycodestyle]
+max-doc-length = 150
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.isort]
+force-single-line = true
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
