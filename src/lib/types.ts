@@ -1,0 +1,138 @@
+// What the sidecar sends. `api/service.py` and `api/events.py` build these, so change both sides together.
+
+/** What to be careful about on a card. */
+export type Note = "unsure" | "not_tradable" | "no_price" | "asking" | "few_sales"
+
+/** Something that keeps the app from working at its best. */
+export type Problem = "stream_taken" | "stream_silent" | "fullscreen" | "language" | "prices_failed"
+
+/** Where the game draws, in physical screen pixels. */
+export interface GameArea {
+    /** Left edge. It is negative on a monitor left of the main one. */
+    left: number
+    /** Top edge. */
+    top: number
+    /** Width. */
+    width: number
+    /** Height. */
+    height: number
+}
+
+/** One reward card. */
+export interface Card {
+    /** Left edge of the card's art, in physical pixels from the game's left edge. */
+    left: number
+    /** Top edge of the card's art, in physical pixels from the game's top edge. */
+    top: number
+    /** Width of the card's art in physical pixels. */
+    width: number
+    /** Height of the card's art in physical pixels. */
+    height: number
+    /** The item, or null when the title was not read well enough. */
+    name: string | null
+    /** The price, or null when there is none. */
+    platinum: number | null
+    /** What Baro's kiosk pays, or null when the item is unsure. */
+    ducats: number | null
+    /** Copies sold lately, or on offer when the note is `asking`. */
+    volume: number | null
+    /** What to be careful about, or null for a solid price. */
+    note: Note | null
+    /** Whether this is the one to take. */
+    best: boolean
+}
+
+/** How the last read went. */
+export interface LastRead {
+    /** When it ended, in seconds since 1970. */
+    at: number
+    /** How many rewards were found. */
+    count: number
+    /** How long it took in milliseconds. */
+    total_ms: number
+    /** Why nothing was found, or null. */
+    reason: string | null
+}
+
+/** How far the prices are. */
+export interface PriceState {
+    /** Items with a price. */
+    have: number
+    /** Items that can be traded. */
+    total: number
+    /** Prices still to be downloaded. */
+    left: number
+    /** Age of the oldest price in seconds, or null when there are none. */
+    oldest_s: number | null
+}
+
+/** How things are. Sent every few seconds. */
+export interface StatusEvent {
+    /** Tells the events apart. */
+    type: "status"
+    /** Whether the game's window was found. */
+    game: boolean
+    /** The game's window mode, or null when its config does not say. */
+    window_mode: string | null
+    /** The game's HUD scale, where 1 is 100%. */
+    hud_scale: number
+    /** Where reward screens are noticed. */
+    trigger: "stream" | "log" | "none"
+    /** How far the prices are. */
+    prices: PriceState
+    /** What is wrong, if anything. */
+    problems: Problem[]
+    /** The last read, or null before the first one. */
+    last_read: LastRead | null
+}
+
+/** A reward screen is coming. */
+export interface ScreenOpenedEvent {
+    /** Tells the events apart. */
+    type: "screen_opened"
+    /** The screen's number. It goes up by one for each. */
+    screen: number
+}
+
+/** The rewards were read. */
+export interface RewardsReadEvent {
+    /** Tells the events apart. */
+    type: "rewards_read"
+    /** The screen's number. */
+    screen: number
+    /** Where the game is. */
+    window: GameArea
+    /** Physical pixels per unit, where a unit is a pixel at 1920x1080 and 100% HUD. */
+    scale: number
+    /** Age of the oldest price shown in seconds, or null when none is shown. */
+    price_age_s: number | null
+    /** The cards, left to right. */
+    cards: Card[]
+}
+
+/** The read found nothing. */
+export interface ReadFailedEvent {
+    /** Tells the events apart. */
+    type: "read_failed"
+    /** The screen's number. */
+    screen: number
+    /** Whether the player asked for the read, and so expects an answer. */
+    from_hotkey: boolean
+    /** Why. */
+    reason: string
+    /** Where the game is, or null when it was not found. */
+    window: GameArea | null
+    /** Physical pixels per unit at 100% HUD, or null when the game was not found. */
+    scale: number | null
+}
+
+/** The reward screen is gone. */
+export interface ScreenClosedEvent {
+    /** Tells the events apart. */
+    type: "screen_closed"
+    /** The screen's number. */
+    screen: number
+}
+
+/** Everything that can arrive. */
+export type ApiEvent = StatusEvent | ScreenOpenedEvent | RewardsReadEvent | ReadFailedEvent | ScreenClosedEvent
