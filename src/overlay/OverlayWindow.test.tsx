@@ -1,0 +1,87 @@
+// @vitest-environment happy-dom
+import { act } from "react"
+import { createRoot } from "react-dom/client"
+import { afterEach, beforeEach, expect, test, vi } from "vitest"
+import type { ApiEvent } from "../lib/types"
+import { OverlayWindow } from "./OverlayWindow"
+
+/** Stands in for the overlay's own window. */
+const overlay = vi.hoisted(() => ({ setPosition: vi.fn(), setSize: vi.fn(), show: vi.fn(), hide: vi.fn(), listen: vi.fn(() => Promise.resolve(() => undefined)) }))
+vi.mock("@tauri-apps/api/webviewWindow", () => ({ getCurrentWebviewWindow: () => overlay }))
+vi.mock("@tauri-apps/api/core", () => ({ invoke: () => Promise.resolve({ port: 1, token: "token" }) }))
+
+const PRICES: ApiEvent = {
+    type: "rewards_read",
+    screen: 1,
+    window: { left: -2560, top: 0, width: 2560, height: 1440 },
+    scale: 1.33,
+    price_age_s: 60,
+    cards: [{ left: 100, top: 200, width: 320, height: 320, name: "Lex Prime Barrel", platinum: 12, ducats: 45, volume: 64, note: null, best: true }],
+}
+
+/** The connection that the window opened last. */
+let socket: FakeSocket
+
+/** A connection to a sidecar that does not exist. */
+class FakeSocket {
+    /** Called when the connection is there. */
+    onopen?: () => void
+    /** Called for every event. */
+    onmessage?: (message: { data: string }) => void
+    /** Called when the connection is gone. */
+    onclose?: () => void
+
+    /** Remember this connection as the last one. */
+    constructor() {
+        socket = this
+    }
+
+    /** Do nothing, because there is nothing to close. */
+    close() {}
+}
+
+beforeEach(async () => {
+    vi.clearAllMocks()
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+    vi.stubGlobal("WebSocket", FakeSocket)
+    vi.stubGlobal(
+        "fetch",
+        vi.fn(() => Promise.resolve()),
+    )
+    const root = createRoot(document.body.appendChild(document.createElement("div")))
+    await act(async () => root.render(<OverlayWindow />))
+    await act(async () => socket.onopen?.())
+    return () => act(() => root.unmount())
+})
+
+afterEach(() => {
+    document.body.replaceChildren()
+    vi.unstubAllGlobals()
+})
+
+/**
+ * Let the sidecar send an event.
+ *
+ * @param event The event.
+ */
+async function send(event: ApiEvent): Promise<void> {
+    await act(async () => socket.onmessage?.({ data: JSON.stringify(event) }))
+}
+
+test("prices lie over the game until the screen closes", async () => {
+    await send(PRICES)
+    expect(overlay.setPosition).toHaveBeenCalledWith(expect.objectContaining({ x: -2560, y: 0 }))
+    expect(overlay.show).toHaveBeenCalledOnce()
+    expect(document.body.textContent).toContain("64 sold")
+
+    await send({ type: "screen_closed", screen: 1 })
+    expect(document.body.textContent).toBe("")
+    await vi.waitFor(() => expect(overlay.hide).toHaveBeenCalledOnce())
+})
+
+test("a lost connection takes the prices away", async () => {
+    await send(PRICES)
+    await act(async () => socket.onclose?.())
+    expect(document.body.textContent).toBe("")
+    await vi.waitFor(() => expect(overlay.hide).toHaveBeenCalledOnce())
+})
