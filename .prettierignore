@@ -1,0 +1,10 @@
+# Only the windows' code and its config. Everything else has its own formatter or none.
+/*
+!/src/
+!/src-tauri/
+!/index.html
+!/package.json
+!/vite.config.ts
+!/tsconfig.json
+/src-tauri/gen/
+/src-tauri/target/
