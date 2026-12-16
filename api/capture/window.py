@@ -1,0 +1,105 @@
+"""Find the game's window.
+
+Only the window's place and size are read. The process must be DPI-aware, so call `use_physical_pixels` once before anything else.
+"""
+
+import ctypes
+from ctypes import wintypes
+from pathlib import PureWindowsPath
+from typing import NamedTuple
+
+GAME_EXE = "warframe.x64.exe"
+MAX_PATH_CHARS = 1024
+# Enough to read a process's file name and nothing else.
+PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+# Every monitor's own scaling, the newest kind that Windows 10 has.
+PER_MONITOR_AWARE_V2 = ctypes.c_void_p(-4)
+
+user32 = ctypes.WinDLL("user32", use_last_error=True)
+kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+WindowCallback = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+user32.EnumWindows.argtypes = [WindowCallback, wintypes.LPARAM]
+user32.IsWindowVisible.argtypes = [wintypes.HWND]
+user32.IsIconic.argtypes = [wintypes.HWND]
+user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+user32.GetClientRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+user32.ClientToScreen.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
+user32.SetProcessDpiAwarenessContext.argtypes = [ctypes.c_void_p]
+kernel32.OpenProcess.restype = wintypes.HANDLE
+kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+kernel32.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
+kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+
+
+class GameWindow(NamedTuple):
+    """Where the game draws, without its frame or title bar, in physical pixels."""
+
+    pid: int
+    left: int
+    top: int
+    width: int
+    height: int
+
+
+def use_physical_pixels() -> None:
+    """Turn off Windows' automatic scaling for this process, so every size is in real pixels."""
+    user32.SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)
+
+
+def process_name(pid: int) -> str:
+    """Get a process's file name.
+
+    Args:
+        pid: The process id.
+
+    Returns:
+        The name in lower case, or an empty string when Windows will not say.
+    """
+    handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    if not handle:
+        return ""
+    try:
+        path, size = ctypes.create_unicode_buffer(MAX_PATH_CHARS), wintypes.DWORD(MAX_PATH_CHARS)
+        return PureWindowsPath(path.value).name.lower() if kernel32.QueryFullProcessImageNameW(handle, 0, path, ctypes.byref(size)) else ""
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def find_game(title: str | None = None) -> GameWindow | None:
+    """Find the game's window.
+
+    Args:
+        title: Look for this exact window title instead. Only the rehearsal uses it.
+
+    Returns:
+        The window, the largest if there are several. `None` when the game is not running or is minimized.
+    """
+    found = []
+
+    def check(hwnd: int, _: int) -> bool:
+        """Keep a window if it is the game's.
+
+        Args:
+            hwnd: The window.
+
+        Returns:
+            Always `True`, which asks Windows for the next one.
+        """
+        if not user32.IsWindowVisible(hwnd) or user32.IsIconic(hwnd):
+            return True
+        pid = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        if title:
+            text = ctypes.create_unicode_buffer(MAX_PATH_CHARS)
+            user32.GetWindowTextW(hwnd, text, MAX_PATH_CHARS)
+            matches = text.value == title
+        else:
+            matches = process_name(pid.value) == GAME_EXE
+        rect, corner = wintypes.RECT(), wintypes.POINT(0, 0)
+        if matches and user32.GetClientRect(hwnd, ctypes.byref(rect)) and user32.ClientToScreen(hwnd, ctypes.byref(corner)) and rect.right and rect.bottom:
+            found.append(GameWindow(pid.value, corner.x, corner.y, rect.right, rect.bottom))
+        return True
+
+    user32.EnumWindows(WindowCallback(check), 0)
+    return max(found, key=lambda window: window.width * window.height, default=None)
