@@ -1,0 +1,159 @@
+"""Check how the service joins the trigger, the reader and the price worker. No window, game or network is involved."""
+
+import threading
+from pathlib import Path
+from queue import Queue
+from types import SimpleNamespace
+
+import httpx
+import pytest
+
+import api.prices.worker
+import api.service
+from api.capture.window import GameWindow
+from api.catalog.catalog import Item
+from api.catalog.catalog import load_bundled
+from api.client import create_client
+from api.layout.fit import Layout
+from api.pipeline import Reading
+from api.pipeline import Reward
+from api.prices.book import PriceBook
+from api.service import LOG
+from api.service import STREAM
+from api.service import Service
+from api.trigger.lines import Signal
+
+# How long to wait for another thread before calling the test failed.
+LIMIT_S = 5
+
+
+@pytest.fixture
+def events() -> Queue[dict]:
+    """Give each test its own list of sent events.
+
+    Returns:
+        The queue that the service sends to.
+    """
+    return Queue()
+
+
+@pytest.fixture
+def service(events: Queue[dict], tmp_path: Path) -> Service:
+    """Make a service whose threads are not started.
+
+    Args:
+        events: Where its events go.
+        tmp_path: A new folder from pytest.
+
+    Returns:
+        The service.
+    """
+    return Service(tmp_path, load_bundled(), PriceBook(), events.put)
+
+
+def next_event(events: Queue[dict]) -> dict:
+    """Wait for the next event that is not just the status.
+
+    Args:
+        events: The sent events.
+
+    Returns:
+        The event.
+    """
+    while (event := events.get(timeout=LIMIT_S))["type"] == "status":
+        pass
+    return event
+
+
+def test_new_read_cancels_old(service: Service, events: Queue[dict], monkeypatch: pytest.MonkeyPatch) -> None:
+    """When a second read is asked for during the first one, only the second one answers.
+
+    Args:
+        service: The service.
+        events: The sent events.
+        monkeypatch: Replaces the game, the screen and the OCR.
+    """
+    reading, go_on = threading.Event(), threading.Event()
+
+    def read(*_: object) -> Reading:
+        """Read `old` until the test lets go, then `new`.
+
+        Returns:
+            One reward.
+        """
+        name = "new" if go_on.is_set() else "old"
+        reading.set()
+        assert go_on.wait(LIMIT_S)
+        return Reading(Layout(1, 1), [Reward(0, Item(name, name, name, 0, False), 100, None)])
+
+    monkeypatch.setattr(api.service, "OcrEngine", lambda: SimpleNamespace(warm_up=lambda: None))
+    monkeypatch.setattr(api.service, "find_game", lambda _: GameWindow(1, 0, 0, 1920, 1080))
+    monkeypatch.setattr(api.service, "grab_strip", lambda _: None)
+    monkeypatch.setattr(api.service, "read_rewards", read)
+    threading.Thread(target=service._read_jobs, daemon=True).start()
+
+    service._on_signal(STREAM, Signal.GOT)
+    assert reading.wait(LIMIT_S)
+    service._on_signal(STREAM, Signal.GOT)
+    # The hotkey has nothing to add while a read is running.
+    job = service._job
+    service.read_now()
+    assert service._job is job
+    go_on.set()
+    assert next_event(events)["type"] == "screen_opened"
+    assert [card["name"] for card in next_event(events)["cards"]] == ["new"]
+    assert events.get(timeout=LIMIT_S)["type"] == "status"
+
+
+def test_silent_stream_uses_log(service: Service, events: Queue[dict]) -> None:
+    """The log file takes over when the stream misses a line, and is ignored when it only repeats one.
+
+    Args:
+        service: The service.
+        events: The sent events.
+    """
+    service._stream.owned = True
+    service._on_signal(STREAM, Signal.GOT)
+    job = service._job
+    service._on_signal(LOG, Signal.GOT)
+    assert service._job is job
+    assert "stream_silent" not in service.snapshot()[0]["problems"]
+
+    service._on_signal(LOG, Signal.GOT)
+    assert (service._job.source, service._job is job) == (LOG, False)
+    assert "stream_silent" in service.snapshot()[0]["problems"]
+
+
+def test_no_request_while_open(service: Service, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The price worker holds every request back until the reward screen has closed.
+
+    Args:
+        service: The service.
+        monkeypatch: Replaces the network and the waiting.
+    """
+    open_during, waits = [], []
+
+    def answer(_: httpx.Request) -> httpx.Response:
+        """Note whether a screen is open during a request, and fail it.
+
+        Returns:
+            An error page.
+        """
+        open_during.append(service._screen.is_open)
+        return httpx.Response(500)
+
+    def sleep(seconds: float) -> None:
+        """Close the screen at the third wait.
+
+        Args:
+            seconds: How long the client wanted to wait.
+        """
+        waits.append(seconds)
+        if len(waits) == 3:
+            service._on_signal(STREAM, Signal.CLOSE)
+
+    monkeypatch.setattr(api.prices.worker, "create_client", lambda should_pause: create_client(httpx.MockTransport(answer), sleep=sleep, should_pause=should_pause))
+    service._on_signal(STREAM, Signal.OPEN)
+    service._prices._refresh()
+    assert len(waits) >= 3
+    assert open_during and not any(open_during)
