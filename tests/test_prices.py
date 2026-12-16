@@ -1,0 +1,197 @@
+"""Check the price rules and the price build against a made-up server."""
+
+from collections.abc import Callable
+from pathlib import Path
+
+import httpx
+import pytest
+
+from api.catalog.catalog import Item
+from api.client import create_client
+from api.prices.book import ASKING
+from api.prices.book import SOLD
+from api.prices.book import Price
+from api.prices.book import PriceBook
+from api.prices.build import BuildResult
+from api.prices.build import build_sold
+from api.prices.build import sold_price
+from api.prices.build import sold_queue
+from api.store.db import open_db
+
+NOW = 1_000_000.0
+HOUR = 3600
+ITEMS = [Item(name, name, name, 0, False) for name in "abcde"]
+
+
+def sales(*rows: tuple[float, int, int]) -> dict:
+    """Make a statistics reply.
+
+    Args:
+        rows: The median, volume and mod rank of each row.
+
+    Returns:
+        The content of the reply.
+    """
+    recent = [{"median": median, "volume": volume, "mod_rank": rank} for median, volume, rank in rows]
+    return {"payload": {"statistics_closed": {"48hours": recent, "90days": []}}}
+
+
+class Market:
+    """A made-up warframe.market with its own database and clock."""
+
+    def __init__(self, folder: Path) -> None:
+        """Start with an empty database.
+
+        Args:
+            folder: Where the database goes.
+        """
+        self.db_file = folder / "test.db"
+        self.time = NOW
+        # The items that were requested, in order. `asked_at` says when.
+        self.asked: list[str] = []
+        self.asked_at: list[float] = []
+
+    def sleep(self, seconds: float) -> None:
+        """Move the clock instead of waiting.
+
+        Args:
+            seconds: How far.
+        """
+        self.time += seconds
+
+    def build(self, reply: Callable[[str], httpx.Response], should_pause: Callable[[], bool] = lambda: False) -> tuple[BuildResult, PriceBook]:
+        """Run a build from the saved prices, as a fresh start of the app would.
+
+        Args:
+            reply: Gives the answer for an item.
+            should_pause: Says whether a reward screen is open.
+
+        Returns:
+            How the build ended, and the prices as saved on disk.
+        """
+
+        def answer(request: httpx.Request) -> httpx.Response:
+            """Note the request and answer it.
+
+            Args:
+                request: The request from the build.
+
+            Returns:
+                The reply.
+            """
+            self.asked.append(request.url.path.split("/")[-2])
+            self.asked_at.append(self.time)
+            return reply(self.asked[-1])
+
+        db = open_db(self.db_file)
+        with create_client(httpx.MockTransport(answer), lambda: self.time, self.sleep, should_pause) as client:
+            book = PriceBook.load(db)
+            result = build_sold(client, db, book, sold_queue(book, ITEMS, self.time), lambda: self.time)
+        book = PriceBook.load(db)
+        db.close()
+        return result, book
+
+
+@pytest.fixture
+def market(tmp_path: Path) -> Market:
+    """Give each test its own server and database.
+
+    Args:
+        tmp_path: A new folder from pytest.
+
+    Returns:
+        The server.
+    """
+    return Market(tmp_path)
+
+
+def good(name: str) -> httpx.Response:
+    """Answer with one sale.
+
+    Args:
+        name: The requested item.
+
+    Returns:
+        The reply.
+    """
+    return httpx.Response(200, json=sales((10, 5, 0)))
+
+
+def test_sold_price_weighted_and_rank_zero() -> None:
+    """The median counts every copy, and ranked mods are left out."""
+    assert sold_price(sales((8, 1, 0), (10, 3, 0), (90, 50, 3)), NOW) == Price(SOLD, 10, 4, NOW)
+    assert sold_price(sales(), NOW) is None
+
+
+def test_price_lifetime(tmp_path: Path) -> None:
+    """A price is kept for 8 hours.
+
+    Args:
+        tmp_path: A new folder from pytest.
+    """
+    db, book = open_db(tmp_path / "test.db"), PriceBook()
+    book.put(db, {"a": Price(SOLD, 10, 5, NOW)})
+    db.close()
+    assert book.expired(["a"], SOLD, NOW + 8 * HOUR - 60) == []
+    assert book.expired(["a"], SOLD, NOW + 8 * HOUR) == ["a"]
+
+
+@pytest.mark.parametrize(("code", "headers", "wait"), [(429, {"Retry-After": "30"}, 30), (509, {}, 900)])
+def test_build_stops_at_the_limit_then_resumes(market: Market, code: int, headers: dict, wait: int) -> None:
+    """Finished prices survive, and the next run asks only for the rest.
+
+    Args:
+        market: The made-up server.
+        code: The status code that says we are over the limit.
+        headers: The headers sent with it.
+        wait: How long the build should tell us to wait.
+    """
+    result, _ = market.build(lambda name: httpx.Response(code, headers=headers) if name == "d" else good(name))
+    assert (result.saved, result.left, result.retry_after_s) == (3, 2, wait)
+    assert market.asked == ["a", "b", "c", "d"]
+
+    market.asked.clear()
+    result, _ = market.build(good)
+    assert (result.saved, market.asked) == (2, ["d", "e"])
+
+
+@pytest.mark.parametrize("bad", [httpx.Response(200, text="<html>"), httpx.Response(200, json={})])
+def test_build_keeps_old_price_on_bad_reply(market: Market, bad: httpx.Response) -> None:
+    """An error page changes nothing, and three in a row end the build.
+
+    Args:
+        market: The made-up server.
+        bad: The broken reply.
+    """
+    market.build(good)
+    market.time += 9 * HOUR
+    market.asked.clear()
+    result, book = market.build(lambda name: bad)
+    assert (result.saved, len(market.asked)) == (0, 3)
+    assert book.get("a") == Price(SOLD, 10, 5, NOW)
+
+
+def test_build_pauses_and_spaces_requests(market: Market) -> None:
+    """Nothing is requested while a reward screen is open, and later requests stay under 3 per second."""
+    market.build(good, lambda: market.time < NOW + 10)
+    assert market.asked_at[0] >= NOW + 10
+    assert all(later - earlier > 1 / 3 for earlier, later in zip(market.asked_at, market.asked_at[1:], strict=False))
+
+
+def test_item_without_sales_is_not_asked_again(market: Market) -> None:
+    """The check itself is kept for 8 hours, and the asking price shows in the meantime."""
+    result, book = market.build(lambda name: httpx.Response(200, json=sales()) if name == "a" else good(name))
+    assert (result.saved, book.get("a")) == (4, None)
+
+    db = open_db(market.db_file)
+    book.put(db, {"a": Price(ASKING, 7, 3, NOW)})
+    db.close()
+    assert book.get("a") == Price(ASKING, 7, 3, NOW)
+
+    market.asked.clear()
+    market.time += HOUR
+    market.build(good)
+    assert market.asked == []
+    market.time += 8 * HOUR
+    market.build(good)
+    assert "a" in market.asked
