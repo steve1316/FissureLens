@@ -5,14 +5,20 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import type { ApiEvent, RewardsReadEvent } from "../lib/types"
 import { OverlayWindow } from "./OverlayWindow"
 import { defaultLook, makeDocument } from "./look"
+import { HIDE_SAMPLE, SAMPLE_MS } from "./sample"
 
+/** What the overlay listens to, by the event's name. */
+const listeners = vi.hoisted(() => new Map<string, () => void>())
 /** Stands in for the overlay's own window. */
 const overlay = vi.hoisted(() => ({
     setPosition: vi.fn(),
     setSize: vi.fn(),
     show: vi.fn(),
     hide: vi.fn(),
-    listen: () => Promise.resolve(() => undefined),
+    listen: (name: string, handler: () => void) => {
+        listeners.set(name, handler)
+        return Promise.resolve(() => undefined)
+    },
 }))
 vi.mock("@tauri-apps/api/webviewWindow", () => ({ getCurrentWebviewWindow: () => overlay }))
 const ANSWERS: Record<string, unknown> = { get_api: { port: 1, token: "token" }, get_hotkey: { key: "Ctrl+F8", works: true }, has_given_up: false }
@@ -26,6 +32,8 @@ const PRICES: RewardsReadEvent = {
     price_age_s: 60,
     cards: [{ left: 100, top: 200, width: 320, height: 320, name: "Lex Prime Barrel", platinum: 12, ducats: 45, volume: 64, note: null, vaulted: false, best: true }],
 }
+
+const SAMPLE: ApiEvent = { type: "sample", count: 4, window: PRICES.window, scale: 1.33 }
 
 /** The connection that the window opened last. */
 let socket: FakeSocket
@@ -102,6 +110,30 @@ test("new settings change the prices that are on the game", async () => {
     expect(document.body.textContent).toContain("64 sold")
     await send({ type: "settings", best_rule: "platinum", overlay: { version: 1, look: "damaged" } })
     expect(document.querySelector(".stacked")).not.toBeNull()
+})
+
+test("samples go away by themselves and never count as shown", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+    try {
+        await send(SAMPLE)
+        await act(() => vi.advanceTimersByTimeAsync(SAMPLE_MS - 1))
+        expect(document.body.textContent).toContain("33 sold")
+        // The time starts when they are painted, which takes up to a tenth of a second.
+        await act(() => vi.advanceTimersByTimeAsync(200))
+        expect(document.body.textContent).toBe("")
+        expect(fetch).not.toHaveBeenCalled()
+    } finally {
+        vi.useRealTimers()
+    }
+})
+
+test("the editor can take samples away, but never real prices", async () => {
+    await send(SAMPLE)
+    await act(async () => listeners.get(HIDE_SAMPLE)?.())
+    expect(document.body.textContent).toBe("")
+    await send(PRICES)
+    await act(async () => listeners.get(HIDE_SAMPLE)?.())
+    expect(document.body.textContent).toContain("64 sold")
 })
 
 test("a failed read says so on the game", async () => {

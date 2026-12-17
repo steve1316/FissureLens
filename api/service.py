@@ -201,6 +201,22 @@ class Service:
         with self._lock:
             self._send(self._status())
 
+    def show_sample(self, count: int) -> bool:
+        """Put sample prices on the game, unless a real reward screen is open.
+
+        Args:
+            count: How many rewards to pretend, 1 to 4.
+
+        Returns:
+            Whether the prices are on the game.
+        """
+        game = self._find_game()
+        with self._lock:
+            if self._screen.is_open or not game:
+                return False
+            self._send({"type": "sample", "count": count, "window": make_area(game), "scale": self._expected_scale(game)})
+            return True
+
     def snapshot(self) -> list[dict]:
         """Get the events that bring a new window up to date.
 

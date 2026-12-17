@@ -25,14 +25,15 @@ def test_token_required() -> None:
         note_shown=calls.append,
         save_settings=calls.append,
         refresh_prices=lambda: calls.append("refresh"),
+        show_sample=lambda count: calls.append(count) or True,
         snapshot=lambda: [STATUS],
     )
-    requests = [("/read", None), ("/shown", {"screen": 7}), ("/settings", {"best_rule": "ducats", "overlay": {"any": 1}}), ("/refresh", None)]
+    requests = [("/read", None), ("/shown", {"screen": 7}), ("/settings", {"best_rule": "ducats", "overlay": {"any": 1}}), ("/refresh", None), ("/sample", {"count": 4})]
     with TestClient(create_app(service, Hub(), TOKEN)) as client:
         for headers, code in (({}, 401), ({"Authorization": "Bearer wrong"}, 401), ({"Authorization": f"Bearer {TOKEN}"}, 200)):
             assert calls == []
             assert [client.post(path, headers=headers, json=body).status_code for path, body in requests] == [code] * len(requests)
-        assert calls == ["read", 7, Settings("ducats", {"any": 1}), "refresh"]
+        assert calls == ["read", 7, Settings("ducats", {"any": 1}), "refresh", 4]
 
         for address in ("/ws", "/ws?token=wrong"):
             with pytest.raises(WebSocketDisconnect) as refused, client.websocket_connect(address):
@@ -42,7 +43,13 @@ def test_token_required() -> None:
             assert socket.receive_json() == STATUS
 
 
-def test_wrong_settings_are_refused() -> None:
-    """A rule that the service does not know never reaches it."""
+@pytest.mark.parametrize(("path", "body"), [("/settings", {"best_rule": "luck", "overlay": {}}), ("/sample", {"count": 0}), ("/sample", {"count": 5})])
+def test_wrong_values_are_refused(path: str, body: dict) -> None:
+    """A value that the service cannot use never reaches it.
+
+    Args:
+        path: The endpoint.
+        body: What is sent.
+    """
     client = TestClient(create_app(SimpleNamespace(), Hub(), TOKEN))
-    assert client.post("/settings", headers={"Authorization": f"Bearer {TOKEN}"}, json={"best_rule": "luck", "overlay": {}}).status_code == 422
+    assert client.post(path, headers={"Authorization": f"Bearer {TOKEN}"}, json=body).status_code == 422

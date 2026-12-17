@@ -4,10 +4,11 @@ import { type CSSProperties, useEffect, useEffectEvent, useRef, useState } from 
 import { flushSync } from "react-dom"
 import { postRead, postShown, useEvents, useHotkey } from "../lib/api"
 import { describeFailureOnGame } from "../lib/health"
-import type { ApiEvent, GameArea, ReadFailedEvent, RewardsReadEvent } from "../lib/types"
-import { defaultLook, openDocument } from "./look"
+import type { ApiEvent, GameArea, ReadFailedEvent, RewardsReadEvent, SampleEvent } from "../lib/types"
+import { type BestRule, defaultLook, openDocument } from "./look"
 import { BELOW_LABELS, CARD_PITCH, CARD_TOP, CARD_WIDTH, panelEdge } from "./place"
 import { RewardOverlay } from "./RewardOverlay"
+import { HIDE_SAMPLE, SAMPLE_MS, makeSample } from "./sample"
 
 /** The widest row of cards. A failed read does not know how many there are. */
 const MOST_CARDS = 4
@@ -15,7 +16,7 @@ const MOST_CARDS = 4
 const FRAME_LIMIT_MS = 100
 
 /** Something to show over the game. */
-type Content = RewardsReadEvent | ReadFailedEvent
+type Content = RewardsReadEvent | ReadFailedEvent | SampleEvent
 
 /**
  * Wait until what was just drawn is on screen.
@@ -36,6 +37,7 @@ function nextFrame(): Promise<void> {
 export function OverlayWindow() {
     const [content, setContent] = useState<Content | null>(null)
     const [look, setLook] = useState(defaultLook)
+    const [rule, setRule] = useState<BestRule>("platinum")
     const [pixelRatio, setPixelRatio] = useState(window.devicePixelRatio)
     const hotkey = useHotkey()
     // Goes up with every change, so that a slow step can tell that it is out of date.
@@ -80,6 +82,20 @@ export function OverlayWindow() {
     }
 
     /**
+     * Show something that goes away by itself, unless something newer comes first.
+     *
+     * @param next What to show.
+     * @param area Where the game is.
+     * @param stayMs How long it stays.
+     */
+    async function showBriefly(next: Content, area: GameArea, stayMs: number): Promise<void> {
+        if (await show(next, area)) {
+            const mine = turn.current
+            window.setTimeout(() => mine === turn.current && void hide(), stayMs)
+        }
+    }
+
+    /**
      * Handle an event from the sidecar.
      *
      * @param event The event.
@@ -87,6 +103,7 @@ export function OverlayWindow() {
     async function onEvent(event: ApiEvent): Promise<void> {
         if (event.type === "settings") {
             setLook(openDocument(event.overlay) ?? defaultLook())
+            setRule(event.best_rule)
         } else if (event.type === "rewards_read") {
             if (await show(event, event.window)) {
                 await postShown(event.screen)
@@ -96,6 +113,8 @@ export function OverlayWindow() {
             if (event.window) {
                 await show(event, event.window)
             }
+        } else if (event.type === "sample") {
+            await showBriefly(event, event.window, SAMPLE_MS)
         } else if (event.type === "screen_opened" || event.type === "screen_closed") {
             await hide()
         }
@@ -114,19 +133,27 @@ export function OverlayWindow() {
         await hide()
         await postRead()
     })
+    const onHideSample = useEffectEvent(() => {
+        // Real prices that came first have to stay.
+        if (content?.type === "sample") {
+            void hide()
+        }
+    })
     useEffect(() => {
-        const stop = getCurrentWebviewWindow().listen("read-now", () => void onHotkey())
+        const stops = [getCurrentWebviewWindow().listen("read-now", () => void onHotkey()), getCurrentWebviewWindow().listen(HIDE_SAMPLE, () => onHideSample())]
         // A move to a monitor with another scaling also changes the size in CSS pixels.
         const onResize = () => setPixelRatio(window.devicePixelRatio)
         window.addEventListener("resize", onResize)
         return () => {
-            void stop.then((unlisten) => unlisten())
+            stops.forEach((stop) => void stop.then((unlisten) => unlisten()))
             window.removeEventListener("resize", onResize)
         }
     }, [])
 
-    if (content?.type === "rewards_read") {
-        const { cards, scale, window: area, price_age_s: priceAgeS } = content
+    if (content?.type === "rewards_read" || content?.type === "sample") {
+        const { scale, window: area } = content
+        const cards = content.type === "sample" ? makeSample(content.count, rule, area.width / 2, area.height / 2 - CARD_TOP * scale, scale) : content.cards
+        const priceAgeS = content.type === "sample" ? null : content.price_age_s
         return <RewardOverlay cards={cards} look={look} scale={scale} priceAgeS={priceAgeS} pixelRatio={pixelRatio} rightEdge={panelEdge(area.width / scale)} />
     }
     if (content?.scale) {

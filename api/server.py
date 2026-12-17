@@ -18,7 +18,9 @@ from fastapi import WebSocket
 from fastapi import WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+from pydantic import Field
 
+from api.layout.fit import MAX_REWARDS
 from api.service import Service
 from api.store.settings import Settings
 
@@ -42,6 +44,13 @@ class NewSettings(BaseModel):
     best_rule: Literal["platinum", "ducats"]
     # The overlay's look, which only `src/overlay/look.ts` understands.
     overlay: dict
+
+
+class Sample(BaseModel):
+    """What the editor sends to try a look on the game."""
+
+    # How many rewards to pretend.
+    count: int = Field(ge=1, le=MAX_REWARDS)
 
 
 class Hub:
@@ -170,6 +179,18 @@ def create_app(service: Service, hub: Hub, token: str) -> FastAPI:
     def refresh() -> None:
         """Download every price again."""
         service.refresh_prices()
+
+    @app.post("/sample", dependencies=[Depends(check_token)])
+    def show_sample(body: Sample) -> bool:
+        """Put sample prices on the game.
+
+        Args:
+            body: How many rewards to pretend.
+
+        Returns:
+            Whether the prices are on the game.
+        """
+        return service.show_sample(body.count)
 
     @app.websocket("/ws")
     async def events(socket: WebSocket, token: str = "") -> None:

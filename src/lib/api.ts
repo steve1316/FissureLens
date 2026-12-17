@@ -43,15 +43,17 @@ function getApi(): Promise<Api> {
 }
 
 /**
- * Send a request to the sidecar. A failure is ignored, because a lost connection already shows everywhere it matters.
+ * Send a request to the sidecar.
  *
  * @param path The endpoint.
  * @param body What to send along, if anything.
+ * @returns The answer, or null when it failed. A lost connection already shows everywhere it matters.
  */
-async function post(path: string, body?: object): Promise<void> {
+async function post(path: string, body?: object): Promise<Response | null> {
     const { port, token } = await getApi()
     const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }
-    await fetch(`http://127.0.0.1:${port}${path}`, { method: "POST", headers, body: body && JSON.stringify(body) }).catch(() => undefined)
+    const answer = await fetch(`http://127.0.0.1:${port}${path}`, { method: "POST", headers, body: body && JSON.stringify(body) }).catch(() => null)
+    return answer?.ok ? answer : null
 }
 
 /** Ask for the reward screen to be read now. */
@@ -71,6 +73,17 @@ export async function postRefresh(): Promise<void> {
  */
 export async function postShown(screen: number): Promise<void> {
     await post("/shown", { screen })
+}
+
+/**
+ * Put sample prices on the game.
+ *
+ * @param count How many rewards to show.
+ * @returns Whether they are on the game.
+ */
+export async function postSample(count: number): Promise<boolean> {
+    const answer = await post("/sample", { count })
+    return answer !== null && Boolean(await answer.json())
 }
 
 /**
