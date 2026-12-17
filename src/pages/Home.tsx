@@ -31,6 +31,8 @@ const TRIGGERS: Record<StatusEvent["trigger"], string> = {
 /** Why a read found nothing. */
 const REASONS: Record<string, string> = {
     no_rewards: "No rewards found",
+    black: "Windows gave a black picture of the game",
+    hidden: "Another window covered the item names",
     no_game: "Warframe was not found",
     error: "The screen could not be read",
 }

@@ -17,6 +17,8 @@ UNSURE_WAIT_S = 1.0
 SIGNAL_LIMIT_S = 8.0
 # How long to look after the hotkey. The player is watching the screen, so a quick answer matters more.
 HOTKEY_LIMIT_S = 2.0
+# No pixel of a black picture is brighter than this, out of 255.
+BLACK = 8
 
 
 class Outcome(NamedTuple):
@@ -24,7 +26,7 @@ class Outcome(NamedTuple):
 
     # `None` when nothing was found or the read was canceled.
     reading: Reading | None
-    # Why there is no reading: `no_rewards` or `canceled`.
+    # Why there is no reading: `no_rewards`, `black` when the picture had nothing in it, or `canceled`.
     reason: str | None
     # How many times the strip was read.
     reads: int
@@ -62,7 +64,8 @@ def read_until_stable(grab: Callable[[], Strip], read: Callable[[Strip], Reading
         return Outcome(reading, reason, reads, round(((first_at or started) - started) * 1000))
 
     while not canceled():
-        reading = read(grab())
+        strip = grab()
+        reading = read(strip)
         reads += 1
         now = clock()
         names = [reward.item and reward.item.name for reward in reading.rewards]
@@ -73,7 +76,7 @@ def read_until_stable(grab: Callable[[], Strip], read: Callable[[Strip], Reading
                 return finish(reading, None)
         last_names = names
         if now - started >= limit_s:
-            return finish(None, "no_rewards")
+            return finish(None, "no_rewards" if strip.pixels.max() > BLACK else "black")
         if not names:
             sleep(EMPTY_WAIT_S)
     return finish(None, "canceled")

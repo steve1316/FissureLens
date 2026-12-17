@@ -20,6 +20,7 @@ from api.capture.reader import Outcome
 from api.capture.reader import read_until_stable
 from api.capture.window import GameWindow
 from api.capture.window import find_game
+from api.capture.window import is_hidden
 from api.catalog.catalog import Item
 from api.catalog.match import Matcher
 from api.events import make_area
@@ -27,8 +28,10 @@ from api.events import make_read_event
 from api.layout.config import LOG_FILE
 from api.layout.config import read_config
 from api.layout.config import read_language
+from api.layout.fit import CARD_PITCH
 from api.layout.fit import Window
 from api.layout.fit import base_scale
+from api.layout.fit import strip_area
 from api.ocr.engine import OcrEngine
 from api.pipeline import read_rewards
 from api.prices.book import PriceBook
@@ -292,6 +295,8 @@ class Service:
                     time.monotonic,
                     time.sleep,
                 )
+                if outcome.reason in ("no_rewards", "black") and self._is_hidden(game):
+                    outcome = outcome._replace(reason="hidden")
             except Exception:
                 log.exception("Screen %d: the read broke", job.screen)
                 outcome = Outcome(None, "error", 0, 0)
@@ -310,6 +315,19 @@ class Service:
             outcome.reason,
         )
         return make_read_event(job.screen, job.source == HOTKEY, outcome.reading, outcome.reason, game, self._settings.best_rule)
+
+    def _is_hidden(self, game: GameWindow) -> bool:
+        """Check whether something lies over the middle cards' names.
+
+        Args:
+            game: The game's window.
+
+        Returns:
+            Whether the player could not see them either.
+        """
+        strip = strip_area(Window(game.width, game.height))
+        apart, middle_x, middle_y = CARD_PITCH * self._expected_scale(game), game.width / 2, (strip.top + strip.bottom) / 2
+        return is_hidden(game, [(round(middle_x + side * apart), round(middle_y)) for side in (-1, 0, 1)])
 
     def _run_clock(self) -> None:
         """Look after everything that depends on time: forgotten screens, the game's window and the status."""
@@ -384,6 +402,17 @@ class Service:
         if measured and measured.at > saved.saved_at and abs(measured.scale - saved.hud_scale) > SAME_HUD:
             return measured.scale
         return saved.hud_scale
+
+    def _expected_scale(self, game: GameWindow) -> float:
+        """Work out how big the game draws its cards, from its window and its HUD scale.
+
+        Args:
+            game: The game's window.
+
+        Returns:
+            Physical pixels per unit.
+        """
+        return base_scale(Window(game.width, game.height)) * self._hud_scale()
 
     def _describe_settings(self) -> dict:
         """Describe what the player chose. Call it with the lock held.
