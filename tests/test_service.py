@@ -21,6 +21,7 @@ from api.pipeline import Reward
 from api.prices.book import PriceBook
 from api.service import LOG
 from api.service import STREAM
+from api.service import MeasuredHud
 from api.service import Service
 from api.trigger.lines import Signal
 
@@ -162,6 +163,27 @@ def test_no_request_while_open(service: Service, monkeypatch: pytest.MonkeyPatch
 
 
 @pytest.mark.parametrize(
+    ("measured", "expected"),
+    [
+        (None, 1.0),
+        (MeasuredHud(0.7, 200), 0.7),
+        (MeasuredHud(0.7, 50), 1.0),
+        (MeasuredHud(0.99, 200), 1.0),
+    ],
+)
+def test_newest_hud_scale_wins(service: Service, measured: MeasuredHud | None, expected: float) -> None:
+    """The game saves a new HUD scale late. A screen that was read since knows better, unless it is only off by a rounding.
+
+    Args:
+        service: The service.
+        measured: What the last reward screen had.
+        expected: The scale to believe, when the file says 1.0 and was saved at 100.
+    """
+    service._config, service._measured = GameConfig(1.0, None, 100), measured
+    assert service.snapshot()[0]["hud_scale"] == expected
+
+
+@pytest.mark.parametrize(
     ("framed", "saved", "expected", "fullscreen"),
     [
         (True, "MODE_FULLSCREEN", "MODE_WINDOWED", False),
@@ -179,6 +201,6 @@ def test_window_mode_is_never_guessed(service: Service, framed: bool, saved: str
         expected: The mode to report.
         fullscreen: Whether the player is warned about fullscreen mode.
     """
-    service._game, service._config = GAME._replace(framed=framed), GameConfig(1.0, saved)
+    service._game, service._config = GAME._replace(framed=framed), GameConfig(1.0, saved, 0)
     status = service.snapshot()[0]
     assert (status["window_mode"], "fullscreen" in status["problems"]) == (expected, fullscreen)

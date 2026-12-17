@@ -1,6 +1,7 @@
 """Read the game's own settings.
 
-Only its plain text config and the launcher's language value are read, and nothing is ever written. The game saves a HUD scale change while it runs.
+Only its plain text config and the launcher's language value are read, and nothing is ever written. The game may save a changed HUD scale
+much later than the player changes it, so a reward screen that was read since knows better.
 """
 
 import os
@@ -22,10 +23,12 @@ class GameConfig(NamedTuple):
     hud_scale: float
     # Such as `MODE_BORDERLESS`. `None` when the file does not say.
     window_mode: str | None
+    # When the game last saved the file, as a Unix time. 0 when there is no file.
+    saved_at: float
 
 
 def read_config(path: Path = CONFIG_FILE) -> GameConfig:
-    """Read the HUD scale and the window mode.
+    """Read the HUD scale, the window mode and when they were saved.
 
     Args:
         path: The game's `EE.cfg`.
@@ -34,12 +37,13 @@ def read_config(path: Path = CONFIG_FILE) -> GameConfig:
         The settings, with defaults for anything missing.
     """
     try:
+        saved_at = path.stat().st_mtime
         text = path.read_text(encoding="utf-8", errors="replace")
     except OSError:
-        text = ""
+        saved_at, text = 0.0, ""
     scale = re.search(r"^Flash\.FlashDrawScale=([\d.]+)\s*$", text, re.MULTILINE)
     mode = re.search(r"^Graphics\.WindowMode=(\w+)", text, re.MULTILINE)
-    return GameConfig(float(scale[1]) if scale else 1.0, mode[1] if mode else None)
+    return GameConfig(float(scale[1]) if scale else 1.0, mode[1] if mode else None, saved_at)
 
 
 def read_language() -> str | None:

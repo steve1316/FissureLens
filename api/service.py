@@ -26,6 +26,7 @@ from api.layout.config import LOG_FILE
 from api.layout.config import read_config
 from api.layout.config import read_language
 from api.layout.fit import Window
+from api.layout.fit import base_scale
 from api.ocr.engine import OcrEngine
 from api.pipeline import read_rewards
 from api.prices.book import PriceBook
@@ -46,6 +47,9 @@ STREAM = "stream"
 LOG = "log"
 HOTKEY = "hotkey"
 
+# How far the HUD scale measured on a reward screen may be from the saved one and still be the same. The measuring is rarely off by more than 0.01.
+SAME_HUD = 0.025
+
 log = logging.getLogger("fissurelens")
 
 
@@ -58,6 +62,15 @@ class Job(NamedTuple):
     source: str
     # When it was asked for, on the `time.monotonic` clock.
     asked_at: float
+
+
+class MeasuredHud(NamedTuple):
+    """The HUD scale that a reward screen really had."""
+
+    # 1.0 is 100%.
+    scale: float
+    # When the screen was read, as a Unix time.
+    at: float
 
 
 class Service:
@@ -96,6 +109,8 @@ class Service:
         # Stays after the game is minimized, so that closing lines still count.
         self._pid: int | None = None
         self._config = read_config()
+        # From the last reward screen that was read.
+        self._measured: MeasuredHud | None = None
         self._language = read_language()
         self._set_items(items)
         self._stream = DebugStream(lambda: self._pid, lambda signal: self._on_signal(STREAM, signal))
@@ -230,7 +245,7 @@ class Service:
         game = self._find_game()
         outcome, waited_ms = Outcome(None, "no_game", 0, 0), (time.monotonic() - job.asked_at) * 1000
         if game:
-            window, hud_scale, matcher = Window(game.width, game.height), self._config.hud_scale, self._matcher
+            window, hud_scale, matcher = Window(game.width, game.height), self._hud_scale(), self._matcher
             try:
                 outcome = read_until_stable(
                     lambda: grab_strip(game),
@@ -243,6 +258,8 @@ class Service:
             except Exception:
                 log.exception("Screen %d: the read broke", job.screen)
                 outcome = Outcome(None, "error", 0, 0)
+            if outcome.reading:
+                self._measured = MeasuredHud(round(outcome.reading.layout.scale / base_scale(window), 2), time.time())
         rewards = outcome.reading.rewards if outcome.reading else []
         log.info(
             "Screen %d: asked by %s, %d rewards, %d unsure, %d reads, first after %d ms, done after %d ms, reason: %s",
@@ -296,6 +313,17 @@ class Service:
         """
         return "MODE_WINDOWED" if self._game and self._game.framed else self._config.window_mode
 
+    def _hud_scale(self) -> float:
+        """Get the game's HUD scale. The game can save a change late, so a reward screen that was read after the last save wins.
+
+        Returns:
+            The scale, where 1.0 is 100%.
+        """
+        saved, measured = self._config, self._measured
+        if measured and measured.at > saved.saved_at and abs(measured.scale - saved.hud_scale) > SAME_HUD:
+            return measured.scale
+        return saved.hud_scale
+
     def _status(self) -> dict:
         """Describe how things are. Call it with the lock held.
 
@@ -315,7 +343,7 @@ class Service:
             "type": "status",
             "game": self._game is not None,
             "window_mode": self._window_mode(),
-            "hud_scale": self._config.hud_scale,
+            "hud_scale": self._hud_scale(),
             "trigger": STREAM if working else LOG if LOG_FILE.exists() else "none",
             "prices": {
                 "have": len(prices),

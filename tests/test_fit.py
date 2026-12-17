@@ -1,7 +1,12 @@
 """Check the layout math with made-up text boxes."""
 
+import os
+from pathlib import Path
+
 import pytest
 
+from api.layout.config import GameConfig
+from api.layout.config import read_config
 from api.layout.fit import BOTTOM_LINE
 from api.layout.fit import TOP_LINE
 from api.layout.fit import Box
@@ -73,3 +78,16 @@ def test_fit_lone_title_at_80_percent(centers: list[tuple[float, float]]) -> Non
 def test_fit_no_boxes() -> None:
     """No text means no layout."""
     assert fit_layout([], WINDOW, 1.0) is None
+
+
+def test_game_settings(tmp_path: Path) -> None:
+    """The game's file says the HUD scale, the window mode and when it was saved. Anything that is missing has its default.
+
+    Args:
+        tmp_path: A new folder from pytest.
+    """
+    file = tmp_path / "EE.cfg"
+    assert read_config(file) == GameConfig(1.0, None, 0)
+    file.write_text("Flash.FlashDrawScale=0.69999999\nGraphics.WindowMode=MODE_BORDERLESS\n", encoding="utf-8")
+    os.utime(file, (50, 50))
+    assert read_config(file) == GameConfig(0.69999999, "MODE_BORDERLESS", 50)
