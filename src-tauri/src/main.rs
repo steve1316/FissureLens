@@ -1,4 +1,4 @@
-//! The shell: two windows, the tray, the hotkey and the sidecar. Everything else lives in Python and TypeScript.
+//! The shell: the windows, the tray, the hotkey and the sidecar. Everything else lives in Python and TypeScript.
 
 // Without this a release build opens a console window.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -10,21 +10,24 @@ use std::sync::OnceLock;
 use serde::Serialize;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 use sidecar::Api;
 
-/// Reads the reward screen on request. The main window shows this name to the player.
+/// Reads the reward screen on request. The windows show this name to the player.
 const HOTKEY: &str = "Ctrl+F8";
 /// The event that tells the overlay page that the hotkey was pressed.
 const READ_NOW: &str = "read-now";
+/// The names of the windows in `tauri.conf.json`.
+const MAIN: &str = "main";
+const OVERLAY: &str = "overlay";
 
 /// Set when another program already uses the hotkey.
 #[derive(Default)]
 struct HotkeyTaken(OnceLock<()>);
 
-/// The hotkey as the main window shows it.
+/// The hotkey as the windows show it.
 #[derive(Serialize)]
 struct Hotkey {
     key: &'static str,
@@ -37,7 +40,7 @@ fn get_api(api: State<'_, Api>) -> Api {
     api.inner().clone()
 }
 
-/// Tell the main window which hotkey to press, and whether it works.
+/// Tell a window which hotkey to press, and whether it works.
 #[tauri::command]
 fn get_hotkey(hotkey_taken: State<'_, HotkeyTaken>) -> Hotkey {
     Hotkey {
@@ -48,7 +51,7 @@ fn get_hotkey(hotkey_taken: State<'_, HotkeyTaken>) -> Hotkey {
 
 /// Bring the main window to the front.
 fn show_main(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window("main") {
+    if let Some(window) = app.get_webview_window(MAIN) {
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
@@ -97,20 +100,23 @@ fn main() {
             app.manage(api.clone());
             sidecar::keep_running(api);
 
-            let overlay = app
-                .get_webview_window("overlay")
-                .ok_or("the overlay window is missing")?;
-            overlay.set_ignore_cursor_events(true)?;
-
             add_tray(app.handle())?;
             let registered = app.global_shortcut().on_shortcut(HOTKEY, |app, _, event| {
                 if event.state() == ShortcutState::Pressed {
-                    let _ = app.emit_to("overlay", READ_NOW, ());
+                    let _ = app.emit_to(OVERLAY, READ_NOW, ());
                 }
             });
             if let Err(error) = registered {
                 eprintln!("{HOTKEY} could not be registered: {error}");
                 let _ = app.state::<HotkeyTaken>().0.set(());
+            }
+
+            // These come last, and `create` is off in `tauri.conf.json`. Tauri would make them before all of this, and their pages ask only once.
+            for config in &app.config().app.windows {
+                let window = WebviewWindowBuilder::from_config(app.handle(), config)?.build()?;
+                if config.label == OVERLAY {
+                    window.set_ignore_cursor_events(true)?;
+                }
             }
             Ok(())
         })

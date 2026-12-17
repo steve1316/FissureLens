@@ -164,3 +164,61 @@ html:has(.app):not(.taller) {
     color: var(--dim);
     font-size: 12px;
 }
+
+.app .summary {
+    display: flex;
+}
+
+.app .summary dl {
+    flex: 1;
+    margin: 0;
+    padding: 7px 10px;
+    font-size: 13px;
+}
+
+.app .summary dl div {
+    display: grid;
+    grid-template-columns: 78px 1fr;
+    padding: 2px 0;
+}
+
+.app .summary dt {
+    color: var(--dim);
+}
+
+.app .summary dd {
+    margin: 0;
+}
+
+.app .say {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 10px;
+    background: var(--bar);
+    border-top: 1px solid var(--line);
+    font-size: 13px;
+    line-height: 1.4;
+}
+
+.app .say div {
+    flex: 1;
+}
+
+.app .say p {
+    margin: 0;
+}
+
+.app .say p + p {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid var(--line);
+}
+
+.app .say.calm {
+    color: var(--dim);
+}
+
+.app .say.act {
+    color: var(--amber);
+}

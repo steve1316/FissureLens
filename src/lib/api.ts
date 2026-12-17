@@ -1,5 +1,6 @@
 // The connection to the Python sidecar.
 
+import { getVersion } from "@tauri-apps/api/app"
 import { invoke } from "@tauri-apps/api/core"
 import { useEffect, useEffectEvent, useState } from "react"
 import type { Health } from "./health"
@@ -128,6 +129,21 @@ export function useHotkey(): Hotkey | null {
     }, [])
 
     return hotkey
+}
+
+/**
+ * Ask for the app's version once.
+ *
+ * @returns The version, or an empty text before the answer is there.
+ */
+export function useVersion(): string {
+    const [version, setVersion] = useState("")
+
+    useEffect(() => {
+        void getVersion().then(setVersion)
+    }, [])
+
+    return version
 }
 
 /**

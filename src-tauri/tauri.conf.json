@@ -13,14 +13,20 @@
         "windows": [
             {
                 "label": "main",
+                "create": false,
                 "title": "FissureLens",
-                "width": 900,
-                "height": 640,
-                "minWidth": 640,
-                "minHeight": 480
+                "width": 442,
+                "height": 147,
+                "visible": false,
+                "resizable": false,
+                "maximizable": false,
+                "backgroundColor": "#17191d",
+                "decorations": false,
+                "shadow": false
             },
             {
                 "label": "overlay",
+                "create": false,
                 "title": "FissureLens overlay",
                 "url": "/overlay",
                 "visible": false,
