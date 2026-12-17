@@ -1,6 +1,6 @@
 """Find the game's window.
 
-Only the window's place and size are read. The process must be DPI-aware, so call `use_physical_pixels` once before anything else.
+Only the window's place, size and style are read. The process must be DPI-aware, so call `use_physical_pixels` once before anything else.
 """
 
 import ctypes
@@ -12,6 +12,9 @@ GAME_EXE = "warframe.x64.exe"
 MAX_PATH_CHARS = 1024
 # Enough to read a process's file name and nothing else.
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+# Where Windows keeps a window's style, and the part of it that means a title bar.
+GWL_STYLE = -16
+WS_CAPTION = 0x00C00000
 # Every monitor's own scaling, the newest kind that Windows 10 has.
 PER_MONITOR_AWARE_V2 = ctypes.c_void_p(-4)
 
@@ -24,6 +27,7 @@ user32.IsIconic.argtypes = [wintypes.HWND]
 user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
 user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
 user32.GetClientRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+user32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
 user32.ClientToScreen.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
 user32.SetProcessDpiAwarenessContext.argtypes = [ctypes.c_void_p]
 kernel32.OpenProcess.restype = wintypes.HANDLE
@@ -40,6 +44,8 @@ class GameWindow(NamedTuple):
     top: int
     width: int
     height: int
+    # Whether it has a title bar. Only a game in windowed mode does.
+    framed: bool = False
 
 
 def use_physical_pixels() -> None:
@@ -98,7 +104,8 @@ def find_game(title: str | None = None) -> GameWindow | None:
             matches = process_name(pid.value) == GAME_EXE
         rect, corner = wintypes.RECT(), wintypes.POINT(0, 0)
         if matches and user32.GetClientRect(hwnd, ctypes.byref(rect)) and user32.ClientToScreen(hwnd, ctypes.byref(corner)) and rect.right and rect.bottom:
-            found.append(GameWindow(pid.value, corner.x, corner.y, rect.right, rect.bottom))
+            framed = user32.GetWindowLongW(hwnd, GWL_STYLE) & WS_CAPTION == WS_CAPTION
+            found.append(GameWindow(pid.value, corner.x, corner.y, rect.right, rect.bottom, framed))
         return True
 
     user32.EnumWindows(WindowCallback(check), 0)

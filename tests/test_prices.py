@@ -7,6 +7,7 @@ import httpx
 import pytest
 
 from api.catalog.catalog import Item
+from api.client import MARKET_URL
 from api.client import create_client
 from api.prices.book import ASKING
 from api.prices.book import SOLD
@@ -169,6 +170,42 @@ def test_build_keeps_old_price_on_bad_reply(market: Market, bad: httpx.Response)
     result, book = market.build(lambda name: bad)
     assert (result.saved, len(market.asked)) == (0, 3)
     assert book.get("a") == Price(SOLD, 10, 5, NOW)
+
+
+def test_no_request_when_a_screen_opens_during_the_wait() -> None:
+    """A reward screen can open while a request waits for its turn. The request then waits for the screen too."""
+    now, open_during = 0.0, []
+
+    def sleep(seconds: float) -> None:
+        """Move the time on.
+
+        Args:
+            seconds: How far.
+        """
+        nonlocal now
+        now += seconds
+
+    def is_open() -> bool:
+        """Say whether the screen is open, which it is from 0.1 to 5 seconds.
+
+        Returns:
+            Whether it is.
+        """
+        return 0.1 < now < 5
+
+    def answer(_: httpx.Request) -> httpx.Response:
+        """Note whether the screen is open during a request.
+
+        Returns:
+            An empty page.
+        """
+        open_during.append(is_open())
+        return httpx.Response(200)
+
+    with create_client(httpx.MockTransport(answer), lambda: now, sleep, is_open) as client:
+        client.get(MARKET_URL)
+        client.get(MARKET_URL)
+    assert open_during == [False, False]
 
 
 def test_build_pauses_and_spaces_requests(market: Market) -> None:

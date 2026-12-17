@@ -72,9 +72,9 @@ export interface StatusEvent {
     type: "status"
     /** Whether the game's window was found. */
     game: boolean
-    /** The game's window mode, or null when its config does not say. */
+    /** The game's window mode, or null when neither its window nor its config says for sure. */
     window_mode: string | null
-    /** The game's HUD scale, where 1 is 100%. */
+    /** The game's HUD scale, where 1 is 100%. It comes from the game's config, or from the last reward screen when that knows better. */
     hud_scale: number
     /** Where reward screens are noticed. */
     trigger: "stream" | "log" | "none"
@@ -86,7 +86,7 @@ export interface StatusEvent {
     last_read: LastRead | null
 }
 
-/** A reward screen is coming. */
+/** A reward screen is coming, or the game's window changed. Either way, what is on the game has to go. */
 export interface ScreenOpenedEvent {
     /** Tells the events apart. */
     type: "screen_opened"

@@ -21,11 +21,13 @@ from api.capture.window import GameWindow
 from api.capture.window import find_game
 from api.catalog.catalog import Item
 from api.catalog.match import Matcher
+from api.events import make_area
 from api.events import make_read_event
 from api.layout.config import LOG_FILE
 from api.layout.config import read_config
 from api.layout.config import read_language
 from api.layout.fit import Window
+from api.layout.fit import base_scale
 from api.ocr.engine import OcrEngine
 from api.pipeline import read_rewards
 from api.prices.book import PriceBook
@@ -45,6 +47,11 @@ STATUS_S = 5
 STREAM = "stream"
 LOG = "log"
 HOTKEY = "hotkey"
+# The game's window changed while its prices were showing.
+RESIZE = "resize"
+
+# How far the HUD scale measured on a reward screen may be from the saved one and still be the same. The measuring is rarely off by more than 0.01.
+SAME_HUD = 0.025
 
 log = logging.getLogger("fissurelens")
 
@@ -54,10 +61,19 @@ class Job(NamedTuple):
 
     # The screen's number.
     screen: int
-    # What asked for it: `stream`, `log` or `hotkey`.
+    # What asked for it: `stream`, `log`, `hotkey` or `resize`.
     source: str
     # When it was asked for, on the `time.monotonic` clock.
     asked_at: float
+
+
+class MeasuredHud(NamedTuple):
+    """The HUD scale that a reward screen really had."""
+
+    # 1.0 is 100%.
+    scale: float
+    # When the screen was read, as a Unix time.
+    at: float
 
 
 class Service:
@@ -85,8 +101,10 @@ class Service:
         self._job_ready = threading.Condition(self._lock)
         # When the last read was asked for, to measure how long the player waited.
         self._asked_at = 0.0
-        # The prices that are on screen now, for a window that connects late.
-        self._rewards: dict | None = None
+        # The prices or the message that is on screen now, for a window that connects late.
+        self._shown: dict | None = None
+        # Where the game was when the windows were last told. `None` while it is minimized.
+        self._shown_area: dict | None = None
         self._last_read: dict | None = None
         # How many lines of each kind the stream has given us that the log file has not. The file repeats each one later.
         self._ahead: Counter[Signal] = Counter()
@@ -96,6 +114,8 @@ class Service:
         # Stays after the game is minimized, so that closing lines still count.
         self._pid: int | None = None
         self._config = read_config()
+        # From the last reward screen that was read.
+        self._measured: MeasuredHud | None = None
         self._language = read_language()
         self._set_items(items)
         self._stream = DebugStream(lambda: self._pid, lambda signal: self._on_signal(STREAM, signal))
@@ -131,17 +151,17 @@ class Service:
             screen: The number of the screen whose prices are now visible.
         """
         with self._lock:
-            if self._rewards and screen == self._number:
+            if self._shown and screen == self._number:
                 log.info("Screen %d: shown after %d ms", screen, (time.monotonic() - self._asked_at) * 1000)
 
     def snapshot(self) -> list[dict]:
         """Get the events that bring a new window up to date.
 
         Returns:
-            The status, then the prices that are on screen, if any.
+            The status, then what is on screen, if anything.
         """
         with self._lock:
-            return [self._status()] + ([self._rewards] if self._rewards else [])
+            return [self._status()] + ([self._shown] if self._shown else [])
 
     def _set_items(self, items: list[Item]) -> None:
         """Switch to a new reward list.
@@ -185,17 +205,26 @@ class Service:
             return
         self._job = None
         if action is Action.HIDE:
-            self._rewards = None
+            self._shown = None
             self._send({"type": "screen_closed", "screen": self._number})
             return
         if self._number != self._screen.number:
             self._number = self._screen.number
-            self._rewards = None
+            self._shown = None
             self._send({"type": "screen_opened", "screen": self._number})
         if action is Action.READ:
-            self._job = Job(self._number, source, now)
-            self._asked_at = now
-            self._job_ready.notify()
+            self._ask(source, now)
+
+    def _ask(self, source: str, now: float) -> None:
+        """Ask the reader for the current screen. Call it with the lock held.
+
+        Args:
+            source: What asked for it.
+            now: When that was, on the `time.monotonic` clock.
+        """
+        self._job = Job(self._number, source, now)
+        self._asked_at = now
+        self._job_ready.notify()
 
     def _read_jobs(self) -> None:
         """Load the OCR models, then read whatever is asked for."""
@@ -213,7 +242,7 @@ class Service:
                 self._job = None
                 total_ms = round((time.monotonic() - job.asked_at) * 1000)
                 self._last_read = {"at": time.time(), "count": len(event.get("cards", [])), "total_ms": total_ms, "reason": event.get("reason")}
-                self._rewards = event if event["type"] == "rewards_read" else None
+                self._shown, self._shown_area = event, event["window"]
                 self._send(event)
                 self._send(self._status())
 
@@ -230,19 +259,21 @@ class Service:
         game = self._find_game()
         outcome, waited_ms = Outcome(None, "no_game", 0, 0), (time.monotonic() - job.asked_at) * 1000
         if game:
-            window, hud_scale, matcher = Window(game.width, game.height), self._config.hud_scale, self._matcher
+            window, hud_scale, matcher = Window(game.width, game.height), self._hud_scale(), self._matcher
             try:
                 outcome = read_until_stable(
                     lambda: grab_strip(game),
                     lambda strip: read_rewards(strip, window, hud_scale, engine, matcher, self._book),
                     lambda: self._job is not job,
-                    HOTKEY_LIMIT_S if job.source == HOTKEY else SIGNAL_LIMIT_S,
+                    SIGNAL_LIMIT_S if job.source in (STREAM, LOG) else HOTKEY_LIMIT_S,
                     time.monotonic,
                     time.sleep,
                 )
             except Exception:
                 log.exception("Screen %d: the read broke", job.screen)
                 outcome = Outcome(None, "error", 0, 0)
+            if outcome.reading:
+                self._measured = MeasuredHud(round(outcome.reading.layout.scale / base_scale(window), 2), time.time())
         rewards = outcome.reading.rewards if outcome.reading else []
         log.info(
             "Screen %d: asked by %s, %d rewards, %d unsure, %d reads, first after %d ms, done after %d ms, reason: %s",
@@ -258,18 +289,42 @@ class Service:
         return make_read_event(job.screen, job.source == HOTKEY, outcome.reading, outcome.reason, game)
 
     def _run_clock(self) -> None:
-        """Close forgotten screens, and look at the game and send the status now and then."""
+        """Look after everything that depends on time: forgotten screens, the game's window and the status."""
         next_status = 0.0
         while True:
             now = time.monotonic()
             with self._lock:
                 self._act(self._screen.tick(now), now)
+            self._follow_game(now)
             if now >= next_status:
                 next_status = now + STATUS_S
                 self._look_at_game()
                 with self._lock:
                     self._send(self._status())
             time.sleep(TICK_S)
+
+    def _follow_game(self, now: float) -> None:
+        """Keep what is shown on the game while the player moves, resizes or minimizes its window.
+
+        Args:
+            now: The current time, on the `time.monotonic` clock.
+        """
+        if not self._shown:
+            return
+        area = make_area(self._find_game())
+        with self._lock:
+            if not self._shown or area == self._shown_area:
+                return
+            shown_before, self._shown_area = self._shown["window"], area
+            if area and self._shown["type"] == "rewards_read" and (area["width"], area["height"]) == (shown_before["width"], shown_before["height"]):
+                self._shown = self._shown | {"window": area}
+                self._send(self._shown)
+                return
+            # This clears the overlay. Cards in a window of another size have to be found again, and a failed read deserves another try.
+            self._send({"type": "screen_opened", "screen": self._number})
+            if area:
+                self._shown = None
+                self._ask(RESIZE, now)
 
     def _find_game(self) -> GameWindow | None:
         """Look for the game's window and remember it.
@@ -288,6 +343,25 @@ class Service:
         self._config = read_config()
         self._language = read_language()
 
+    def _window_mode(self) -> str | None:
+        """Get the game's window mode. A title bar proves that it is windowed, and the config can be silent or old.
+
+        Returns:
+            Such as `MODE_BORDERLESS`, or `None` when nothing says for sure.
+        """
+        return "MODE_WINDOWED" if self._game and self._game.framed else self._config.window_mode
+
+    def _hud_scale(self) -> float:
+        """Get the game's HUD scale. The game can save a change late, so a reward screen that was read after the last save wins.
+
+        Returns:
+            The scale, where 1.0 is 100%.
+        """
+        saved, measured = self._config, self._measured
+        if measured and measured.at > saved.saved_at and abs(measured.scale - saved.hud_scale) > SAME_HUD:
+            return measured.scale
+        return saved.hud_scale
+
     def _status(self) -> dict:
         """Describe how things are. Call it with the lock held.
 
@@ -299,15 +373,15 @@ class Service:
         problems = {
             "stream_taken": not self._stream.owned,
             "stream_silent": self._stream_silent,
-            "fullscreen": "FULLSCREEN" in (self._config.window_mode or ""),
+            "fullscreen": "FULLSCREEN" in (self._window_mode() or ""),
             "language": self._language not in (None, "en"),
             "prices_failed": self._prices.failed,
         }
         return {
             "type": "status",
             "game": self._game is not None,
-            "window_mode": self._config.window_mode,
-            "hud_scale": self._config.hud_scale,
+            "window_mode": self._window_mode(),
+            "hud_scale": self._hud_scale(),
             "trigger": STREAM if working else LOG if LOG_FILE.exists() else "none",
             "prices": {
                 "have": len(prices),

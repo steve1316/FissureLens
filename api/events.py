@@ -91,6 +91,18 @@ def make_cards(reading: Reading, window: Window) -> list[Card]:
     return cards
 
 
+def make_area(game: GameWindow | None) -> dict | None:
+    """Describe where the game is.
+
+    Args:
+        game: The game's window, or `None` when it was not found.
+
+    Returns:
+        Its left and top edge, width and height in physical screen pixels, or `None`.
+    """
+    return {"left": game.left, "top": game.top, "width": game.width, "height": game.height} if game else None
+
+
 def make_read_event(screen: int, from_hotkey: bool, reading: Reading | None, reason: str | None, game: GameWindow | None) -> dict:
     """Describe how a read ended.
 
@@ -104,7 +116,7 @@ def make_read_event(screen: int, from_hotkey: bool, reading: Reading | None, rea
     Returns:
         A `rewards_read` or `read_failed` event.
     """
-    place = {name: value for name, value in game._asdict().items() if name != "pid"} if game else None
+    place = make_area(game)
     window = Window(game.width, game.height) if game else None
     if not reading:
         scale = base_scale(window) if window else None

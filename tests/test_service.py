@@ -14,17 +14,22 @@ from api.capture.window import GameWindow
 from api.catalog.catalog import Item
 from api.catalog.catalog import load_bundled
 from api.client import create_client
+from api.events import make_area
+from api.layout.config import GameConfig
 from api.layout.fit import Layout
 from api.pipeline import Reading
 from api.pipeline import Reward
 from api.prices.book import PriceBook
 from api.service import LOG
+from api.service import RESIZE
 from api.service import STREAM
+from api.service import MeasuredHud
 from api.service import Service
 from api.trigger.lines import Signal
 
 # How long to wait for another thread before calling the test failed.
 LIMIT_S = 5
+GAME = GameWindow(1, 0, 0, 1920, 1080)
 
 
 @pytest.fixture
@@ -87,7 +92,7 @@ def test_new_read_cancels_old(service: Service, events: Queue[dict], monkeypatch
         return Reading(Layout(1, 1), [Reward(0, Item(name, name, name, 0, False), 100, None)])
 
     monkeypatch.setattr(api.service, "OcrEngine", lambda: SimpleNamespace(warm_up=lambda: None))
-    monkeypatch.setattr(api.service, "find_game", lambda _: GameWindow(1, 0, 0, 1920, 1080))
+    monkeypatch.setattr(api.service, "find_game", lambda _: GAME)
     monkeypatch.setattr(api.service, "grab_strip", lambda _: None)
     monkeypatch.setattr(api.service, "read_rewards", read)
     threading.Thread(target=service._read_jobs, daemon=True).start()
@@ -157,3 +162,83 @@ def test_no_request_while_open(service: Service, monkeypatch: pytest.MonkeyPatch
     service._prices._refresh()
     assert len(waits) >= 3
     assert open_during and not any(open_during)
+
+
+def test_prices_follow_the_window(service: Service, events: Queue[dict], monkeypatch: pytest.MonkeyPatch) -> None:
+    """Prices move along with the game. A new size takes them away and reads again, and a minimized game only takes them away.
+
+    Args:
+        service: The service.
+        events: The sent events.
+        monkeypatch: Replaces the game.
+    """
+    service._on_signal(STREAM, Signal.OPEN)
+    events.get_nowait()
+    service._shown = {"type": "rewards_read", "window": make_area(GAME)}
+    service._shown_area = make_area(GAME)
+    game = GAME
+
+    def follow(now_at: GameWindow | None) -> list[str]:
+        """Change the game's window and let the service notice.
+
+        Args:
+            now_at: The new window, or `None` when it is minimized.
+
+        Returns:
+            The types of the events that were sent.
+        """
+        nonlocal game
+        game = now_at
+        service._follow_game(0)
+        return [events.get_nowait()["type"] for _ in range(events.qsize())]
+
+    monkeypatch.setattr(api.service, "find_game", lambda _: game)
+    assert follow(GAME) == []
+    assert follow(GAME._replace(left=50)) == ["rewards_read"]
+    assert service._shown["window"]["left"] == 50
+    assert (follow(None), service._job) == (["screen_opened"], None)
+    assert (follow(GAME._replace(width=1280, height=720)), service._job.source) == (["screen_opened"], RESIZE)
+
+
+@pytest.mark.parametrize(
+    ("measured", "expected"),
+    [
+        (None, 1.0),
+        (MeasuredHud(0.7, 200), 0.7),
+        (MeasuredHud(0.7, 50), 1.0),
+        (MeasuredHud(0.99, 200), 1.0),
+    ],
+)
+def test_newest_hud_scale_wins(service: Service, measured: MeasuredHud | None, expected: float) -> None:
+    """The game saves a new HUD scale late. A screen that was read since knows better, unless it is only off by a rounding.
+
+    Args:
+        service: The service.
+        measured: What the last reward screen had.
+        expected: The scale to believe, when the file says 1.0 and was saved at 100.
+    """
+    service._config, service._measured = GameConfig(1.0, None, 100), measured
+    assert service.snapshot()[0]["hud_scale"] == expected
+
+
+@pytest.mark.parametrize(
+    ("framed", "saved", "expected", "fullscreen"),
+    [
+        (True, "MODE_FULLSCREEN", "MODE_WINDOWED", False),
+        (False, "MODE_FULLSCREEN", "MODE_FULLSCREEN", True),
+        (False, None, None, False),
+    ],
+)
+def test_window_mode_is_never_guessed(service: Service, framed: bool, saved: str | None, expected: str | None, fullscreen: bool) -> None:
+    """A title bar proves a windowed game. Without one only the game's file counts, and it can be silent.
+
+    Args:
+        service: The service.
+        framed: Whether the game has a title bar.
+        saved: The mode in the game's file.
+        expected: The mode to report.
+        fullscreen: Whether the player is warned about fullscreen mode.
+    """
+    service._game, service._config = GAME._replace(framed=framed), GameConfig(1.0, saved, 0)
+    status = service.snapshot()[0]
+    assert (status["window_mode"], "fullscreen" in status["problems"]) == (expected, fullscreen)
