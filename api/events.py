@@ -36,6 +36,8 @@ class Card(NamedTuple):
     volume: int | None
     # What to be careful about: `unsure`, `not_tradable`, `no_price`, `asking` or `few_sales`.
     note: str | None
+    # Whether the item has stopped dropping. `False` when the item is unsure.
+    vaulted: bool
     # Whether this is the one to take.
     best: bool
 
@@ -92,7 +94,8 @@ def make_cards(reading: Reading, window: Window, rule: str) -> list[Card]:
         item, price = reward.item, reward.price
         name, ducats = (item.name, item.ducats) if item else (None, None)
         platinum, volume = (price.platinum, price.volume) if price else (None, None)
-        cards.append(Card(box.left, box.top, box.right - box.left, box.bottom - box.top, name, platinum, ducats, volume, find_note(reward), reward.index == best))
+        vaulted = item is not None and item.vaulted
+        cards.append(Card(box.left, box.top, box.right - box.left, box.bottom - box.top, name, platinum, ducats, volume, find_note(reward), vaulted, reward.index == best))
     return cards
 
 

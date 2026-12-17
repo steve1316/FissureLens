@@ -1,6 +1,7 @@
-/* Every size is in units of the game's HUD, so the overlay shrinks with the cards and no line is ever left out. */
+/* Every size is in units of the game's HUD, so the overlay shrinks with the cards. `--unit` is one unit. `--text` is one unit of text, which also has
+   the player's size in it and gets smaller when a line would not fit. */
 .overlay {
-    position: fixed;
+    position: absolute;
     inset: 0;
     overflow: hidden;
     color: #f2f6fa;
@@ -9,64 +10,174 @@
     white-space: nowrap;
 }
 
-/* It starts below the game's own `Crafted` and `Owned` labels, which end 32 units down. It does so on every card, so the prices stay in one row. */
 .overlay .strip {
+    --dim: #b9c8d8;
+    --weak: #ffc861;
     position: absolute;
     display: flex;
     align-items: center;
-    gap: calc(var(--unit) * 12);
+    gap: calc(var(--text) * 12);
     box-sizing: border-box;
-    width: calc(var(--unit) * 206);
-    height: calc(var(--unit) * 54);
-    margin: calc(var(--unit) * 35) 0 0 calc(var(--unit) * 1);
-    padding: 0 calc(var(--unit) * 10);
-    background: rgba(8, 13, 21, 0.88);
+    padding: 0 calc(var(--text) * 10);
+    color: var(--ink);
+}
+
+.overlay .strip > * {
+    flex: none;
+}
+
+.overlay .bright {
+    --dim: color-mix(in srgb, var(--ink) 80%, transparent);
+}
+
+.overlay .best,
+.overlay .bright {
+    --weak: var(--ink);
 }
 
 .overlay .platinum {
-    font-size: calc(var(--unit) * 36);
+    font-size: calc(var(--text) * 36);
     font-weight: 600;
     line-height: 1;
 }
 
 .overlay .platinum small {
-    margin-left: calc(var(--unit) * 2);
-    font-size: calc(var(--unit) * 20);
+    margin-left: calc(var(--text) * 2);
+    font-size: calc(var(--text) * 20);
     font-weight: 400;
 }
 
 .overlay .word {
-    color: #b9c8d8;
-    font-size: calc(var(--unit) * 22);
+    color: var(--dim);
+    font-size: calc(var(--text) * 22);
 }
 
 .overlay .lines {
     display: grid;
-    color: #b9c8d8;
-    font-size: calc(var(--unit) * 16);
-    line-height: calc(var(--unit) * 19);
+    color: var(--dim);
+    font-size: calc(var(--text) * 16);
+    line-height: calc(var(--text) * 19);
+}
+
+/* The columns start at the same height, so that a card with fewer lines still lines up with its neighbors. */
+.overlay .columns {
+    display: flex;
+    align-items: flex-start;
+    gap: calc(var(--text) * 12);
+}
+
+.overlay .text_center {
+    justify-content: center;
+}
+
+.overlay .text_center .lines {
+    justify-items: center;
+}
+
+.overlay .text_right {
+    justify-content: flex-end;
+}
+
+.overlay .text_right .lines {
+    justify-items: end;
+}
+
+/* The price stays first for a screen reader. */
+.overlay .platinum_right .columns {
+    order: -1;
+}
+
+.overlay .platinum_above {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: calc(var(--text) * 3);
+}
+
+.overlay .platinum_above.text_center {
+    align-items: center;
+}
+
+.overlay .platinum_above.text_right {
+    align-items: flex-end;
 }
 
 .overlay .weak {
-    color: #ffc861;
+    color: var(--weak);
 }
 
-.overlay .best {
-    background: #45c4f5;
-    color: #04202d;
+.overlay .best .weak,
+.overlay .bright .weak {
+    font-weight: 700;
 }
 
-.overlay .best .lines,
-.overlay .best .word {
-    color: #0a3a50;
+.overlay .one_line {
+    gap: calc(var(--text) * 9);
 }
 
-.overlay .best .weak {
-    color: #5a2c00;
-    font-weight: 600;
+.overlay .one_line .platinum {
+    font-size: calc(var(--text) * 21);
+}
+
+.overlay .one_line .platinum small,
+.overlay .one_line .lines {
+    font-size: calc(var(--text) * 15);
+}
+
+.overlay .one_line .lines {
+    display: flex;
+    gap: calc(var(--text) * 9);
+}
+
+.overlay .one_line .word,
+.overlay .panel .word {
+    font-size: calc(var(--text) * 17);
+}
+
+.overlay .panel {
+    gap: calc(var(--text) * 10);
+    justify-content: space-between;
+}
+
+.overlay .panel .name {
+    font-size: calc(var(--text) * 17);
+}
+
+.overlay .panel .columns {
+    gap: calc(var(--text) * 10);
+}
+
+/* The price comes first for a screen reader, and stands at the right edge. */
+.overlay .panel .worth {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: center;
+    gap: calc(var(--text) * 10);
+}
+
+.overlay .panel .platinum {
+    font-size: calc(var(--text) * 24);
+}
+
+.overlay .panel .platinum small {
+    font-size: calc(var(--text) * 16);
+}
+
+.overlay .panel .lines {
+    font-size: calc(var(--text) * 14);
+    line-height: calc(var(--text) * 16);
+    text-align: right;
 }
 
 .overlay .age,
+.overlay .failed {
+    position: absolute;
+    padding: calc(var(--unit) * 6) calc(var(--unit) * 16);
+    background: rgba(8, 13, 21, 0.88);
+    font-size: calc(var(--unit) * 19);
+    transform: translateX(-50%);
+}
+
 .overlay .failed {
     position: absolute;
     padding: calc(var(--unit) * 6) calc(var(--unit) * 16);

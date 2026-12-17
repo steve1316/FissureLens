@@ -4,6 +4,8 @@ import { type CSSProperties, useEffect, useEffectEvent, useRef, useState } from 
 import { flushSync } from "react-dom"
 import { postRead, postShown, useEvents } from "../lib/api"
 import type { ApiEvent, GameArea, ReadFailedEvent, RewardsReadEvent } from "../lib/types"
+import { defaultLook, openDocument } from "./look"
+import { panelEdge } from "./place"
 import { RewardOverlay } from "./RewardOverlay"
 
 /** How long `No rewards found` stays. */
@@ -29,6 +31,7 @@ function nextFrame(): Promise<void> {
  */
 export function OverlayWindow() {
     const [content, setContent] = useState<RewardsReadEvent | ReadFailedEvent | null>(null)
+    const [look, setLook] = useState(defaultLook)
     const [pixelRatio, setPixelRatio] = useState(window.devicePixelRatio)
     // Goes up with every change, so that a slow step can tell that it is out of date.
     const turn = useRef(0)
@@ -77,7 +80,9 @@ export function OverlayWindow() {
      * @param event The event.
      */
     async function onEvent(event: ApiEvent): Promise<void> {
-        if (event.type === "rewards_read") {
+        if (event.type === "settings") {
+            setLook(openDocument(event.overlay) ?? defaultLook())
+        } else if (event.type === "rewards_read") {
             if (await show(event, event.window)) {
                 await postShown(event.screen)
             }
@@ -116,7 +121,8 @@ export function OverlayWindow() {
     }, [])
 
     if (content?.type === "rewards_read") {
-        return <RewardOverlay cards={content.cards} scale={content.scale} priceAgeS={content.price_age_s} pixelRatio={pixelRatio} />
+        const { cards, scale, window: area, price_age_s: priceAgeS } = content
+        return <RewardOverlay cards={cards} look={look} scale={scale} priceAgeS={priceAgeS} pixelRatio={pixelRatio} rightEdge={panelEdge(area.width / scale)} />
     }
     if (content?.scale) {
         return (
