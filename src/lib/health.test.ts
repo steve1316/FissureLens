@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { type Health, PROBLEMS, describeFailureOnGame, describePrices, findMessages, findSteps } from "./health"
+import { type Health, PROBLEMS, describeFailureOnGame, describePrices, findAlert, findMessages, findSteps } from "./health"
 import type { PriceState, Problem, Read, StatusEvent } from "./types"
 
 const HOTKEY = { key: "Ctrl+F8", works: true }
@@ -50,6 +50,11 @@ test.each(Object.keys(PROBLEMS) as Problem[])("the problem %s gets a sentence of
     expect(others).toEqual([])
     expect(message.text).toBe(PROBLEMS[problem].replace("{key}", "Ctrl+F8"))
     expect(message.tone).toBe(problem.startsWith("prices_") ? "calm" : "act")
+})
+
+test("the tray names the problem in one sentence, and only when the player can act on it", () => {
+    expect(findAlert(findMessages(healthWith({ problems: ["stream_taken"] })))).toBe("Another program is using the game's log stream.")
+    expect(findAlert(findMessages(healthWith({ problems: ["prices_offline"] })))).toBeNull()
 })
 
 test("a failed read stays worth a message for ten minutes", () => {

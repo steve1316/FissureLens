@@ -223,6 +223,16 @@ export function findMessages({ link, status, hotkey }: Health): Message[] {
 }
 
 /**
+ * Pick what the tray icon says. It has room for one sentence, and the first one names the problem.
+ *
+ * @param messages What the small window says.
+ * @returns The sentence, or null while the player has nothing to do.
+ */
+export function findAlert([first]: Message[]): string | null {
+    return first.tone === "act" ? first.text.split(/(?<=\.) /)[0] : null
+}
+
+/**
  * Name the game's window mode as its menu does.
  *
  * @param mode The mode, or null when nothing says for sure.

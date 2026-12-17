@@ -9,9 +9,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::Serialize;
+use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, State, WebviewWindowBuilder, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindowBuilder, WindowEvent, include_image};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 use sidecar::Api;
@@ -23,6 +24,11 @@ const READ_NOW: &str = "read-now";
 /// The names of the windows in `tauri.conf.json`.
 const MAIN: &str = "main";
 const OVERLAY: &str = "overlay";
+/// The name of the tray icon, and what it says while all is well.
+const TRAY: &str = "tray";
+const TOOLTIP: &str = "FissureLens";
+/// The tray icon with an amber dot, for when the player has to do something.
+const ALERT_ICON: Image<'_> = include_image!("../assets/icon/tray-alert.png");
 
 /// Set when another program already uses the hotkey.
 #[derive(Default)]
@@ -60,6 +66,24 @@ fn has_given_up(given_up: State<'_, GivenUp>) -> bool {
     given_up.0.load(Ordering::Relaxed)
 }
 
+/// Mark the tray icon while the player has to do something, and say what. The main window decides that.
+#[tauri::command]
+fn set_alert(app: AppHandle, alert: Option<String>) -> tauri::Result<()> {
+    let Some(tray) = app.tray_by_id(TRAY) else {
+        return Ok(());
+    };
+    match alert {
+        Some(text) => {
+            tray.set_icon(Some(ALERT_ICON))?;
+            tray.set_tooltip(Some(format!("{TOOLTIP}: {text}")))
+        }
+        None => {
+            tray.set_icon(app.default_window_icon().cloned())?;
+            tray.set_tooltip(Some(TOOLTIP))
+        }
+    }
+}
+
 /// Bring the main window to the front.
 fn show_main(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(MAIN) {
@@ -73,8 +97,8 @@ fn show_main(app: &AppHandle) {
 fn add_tray(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Open", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-    let mut tray = TrayIconBuilder::new()
-        .tooltip("FissureLens")
+    let mut tray = TrayIconBuilder::with_id(TRAY)
+        .tooltip(TOOLTIP)
         .menu(&Menu::with_items(app, &[&open, &quit])?)
         .show_menu_on_left_click(false);
     if let Some(icon) = app.default_window_icon() {
@@ -140,7 +164,12 @@ fn main() {
                 let _ = window.hide();
             }
         })
-        .invoke_handler(tauri::generate_handler![get_api, get_hotkey, has_given_up])
+        .invoke_handler(tauri::generate_handler![
+            get_api,
+            get_hotkey,
+            has_given_up,
+            set_alert
+        ])
         .run(tauri::generate_context!())
         .expect("the app could not start");
 }

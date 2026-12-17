@@ -1,12 +1,13 @@
-import { useState } from "react"
+import { invoke } from "@tauri-apps/api/core"
+import { useEffect, useState } from "react"
 import { useHealth, useVersion } from "../lib/api"
-import { describeLastRead, describePrices, findMessages } from "../lib/health"
+import { describeLastRead, describePrices, findAlert, findMessages } from "../lib/health"
 import { Checks } from "./Checks"
 import { Frame } from "./Frame"
 
 /**
  * The small window: the prices, the last read and one sentence that says how things are. The Checks button opens the details below it and closes
- * them again.
+ * them again. It also keeps the tray icon up to date, because it is there for as long as the app runs.
  */
 export function MainWindow() {
     const version = useVersion()
@@ -15,6 +16,11 @@ export function MainWindow() {
     const status = health.link === "up" ? health.status : null
     const messages = findMessages(health)
     const { tone } = messages[0]
+    const alert = findAlert(messages)
+
+    useEffect(() => {
+        void invoke("set_alert", { alert })
+    }, [alert])
 
     return (
         <Frame title="FissureLens" version={version} fit>
