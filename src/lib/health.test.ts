@@ -71,7 +71,7 @@ test("no prices at all is worse than old ones", () => {
 })
 
 test("a lost sidecar is told apart from one that starts", () => {
-    expect(findMessages({ link: "silent", status: STATUS, hotkey: HOTKEY })[0].tone).toBe("act")
+    expect(findMessages({ link: "gone", status: STATUS, hotkey: HOTKEY })[0].tone).toBe("act")
     expect(findMessages({ link: "starting", status: null, hotkey: HOTKEY })).toEqual([{ text: "Starting...", tone: "calm" }])
     expect(findSteps({ link: "silent", status: STATUS, hotkey: HOTKEY }).filter(({ state }) => state === "broken")).toHaveLength(1)
 })

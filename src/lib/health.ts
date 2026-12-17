@@ -73,6 +73,8 @@ const REFRESH: Record<PriceState["refresh"], string> = {
     limited: "warframe.market is busy. The update goes on by itself.",
     young: "All prices are only a few minutes old.",
 }
+/** Why the sidecar is gone. The numbers are `MAX_STARTS` and `RESTART_WINDOW` in `src-tauri/src/sidecar.rs`. */
+const GONE = "The part that reads the screen stopped four times in a minute and was not started again. Quit FissureLens from the tray and open it again."
 /** The sidecar runs, but nobody answers. */
 const SILENT = "The part that reads the screen does not answer. Quit FissureLens from the tray and open it again."
 
@@ -184,8 +186,8 @@ export function describeFailureOnGame(reason: ReadReason, hotkey: Hotkey | null)
  * @returns At least one message.
  */
 export function findMessages({ link, status, hotkey }: Health): Message[] {
-    if (link === "silent") {
-        return [{ text: SILENT, tone: "act" }]
+    if (link === "gone" || link === "silent") {
+        return [{ text: link === "gone" ? GONE : SILENT, tone: "act" }]
     }
     if (link === "starting" || !status || !hotkey) {
         return [{ text: status ? "The part that reads the screen stopped. Starting it again..." : "Starting...", tone: "calm" }]
@@ -363,9 +365,11 @@ export function findSteps({ link, status, hotkey }: Health): Step[] {
     if (link === "up" && status && hotkey) {
         return [checkGame(status), checkTrigger(status), checkReading(status, hotkey), checkPrices(status), checkOverlay(status)]
     }
-    const dead = link === "silent"
+    const dead = link === "gone" || link === "silent"
     const text = dead ? "Not known while the reader is stopped." : "Starting..."
-    return ["Warframe", "Reward screen", "Reading", "Prices", "Overlay"].map((name) => (dead && name === "Reading" ? { name, state: "broken", text: SILENT } : { name, state: "waiting", text }))
+    return ["Warframe", "Reward screen", "Reading", "Prices", "Overlay"].map((name) =>
+        dead && name === "Reading" ? { name, state: "broken", text: link === "gone" ? GONE : SILENT } : { name, state: "waiting", text },
+    )
 }
 
 /**

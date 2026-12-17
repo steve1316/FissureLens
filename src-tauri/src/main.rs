@@ -5,7 +5,8 @@
 
 mod sidecar;
 
-use std::sync::OnceLock;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::Serialize;
 use tauri::menu::{Menu, MenuItem};
@@ -25,7 +26,11 @@ const OVERLAY: &str = "overlay";
 
 /// Set when another program already uses the hotkey.
 #[derive(Default)]
-struct HotkeyTaken(OnceLock<()>);
+struct HotkeyTaken(AtomicBool);
+
+/// Becomes true when the sidecar died too often and was not started again.
+#[derive(Default)]
+struct GivenUp(Arc<AtomicBool>);
 
 /// The hotkey as the windows show it.
 #[derive(Serialize)]
@@ -45,8 +50,14 @@ fn get_api(api: State<'_, Api>) -> Api {
 fn get_hotkey(hotkey_taken: State<'_, HotkeyTaken>) -> Hotkey {
     Hotkey {
         key: HOTKEY,
-        works: hotkey_taken.0.get().is_none(),
+        works: !hotkey_taken.0.load(Ordering::Relaxed),
     }
+}
+
+/// Tell a window without a connection whether it is worth waiting for the sidecar.
+#[tauri::command]
+fn has_given_up(given_up: State<'_, GivenUp>) -> bool {
+    given_up.0.load(Ordering::Relaxed)
 }
 
 /// Bring the main window to the front.
@@ -98,7 +109,9 @@ fn main() {
         .setup(|app| {
             let api = Api::new()?;
             app.manage(api.clone());
-            sidecar::keep_running(api);
+            let given_up = GivenUp::default();
+            sidecar::keep_running(api, given_up.0.clone());
+            app.manage(given_up);
 
             add_tray(app.handle())?;
             let registered = app.global_shortcut().on_shortcut(HOTKEY, |app, _, event| {
@@ -108,7 +121,7 @@ fn main() {
             });
             if let Err(error) = registered {
                 eprintln!("{HOTKEY} could not be registered: {error}");
-                let _ = app.state::<HotkeyTaken>().0.set(());
+                app.state::<HotkeyTaken>().0.store(true, Ordering::Relaxed);
             }
 
             // These come last, and `create` is off in `tauri.conf.json`. Tauri would make them before all of this, and their pages ask only once.
@@ -127,7 +140,7 @@ fn main() {
                 let _ = window.hide();
             }
         })
-        .invoke_handler(tauri::generate_handler![get_api, get_hotkey])
+        .invoke_handler(tauri::generate_handler![get_api, get_hotkey, has_given_up])
         .run(tauri::generate_context!())
         .expect("the app could not start");
 }

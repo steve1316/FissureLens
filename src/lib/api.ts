@@ -11,8 +11,8 @@ const RETRY_MS = 1000
 /** After this many tries in a row, the sidecar is not just starting. */
 const PATIENT_TRIES = 40
 
-/** The connection to the sidecar: up, not there yet, or not answering. */
-export type Link = "up" | "starting" | "silent"
+/** The connection to the sidecar: up, not there yet, not answering, or gone because it stopped too often. */
+export type Link = "up" | "starting" | "silent" | "gone"
 
 /** Where the sidecar listens. */
 interface Api {
@@ -89,6 +89,19 @@ export function useEvents(onEvent: (event: ApiEvent) => void): Link {
         let stopped = false
         let tries = 0
 
+        /** Plan the next try. The shell never starts a sidecar again that it has given up, so there is none then. */
+        async function planRetry(): Promise<void> {
+            const gone = await invoke<boolean>("has_given_up").catch(() => false)
+            if (stopped) {
+                return
+            }
+            if (gone) {
+                setLink("gone")
+            } else {
+                timer = window.setTimeout(connect, RETRY_MS)
+            }
+        }
+
         /** Open the WebSocket, and plan the next try for when it closes. */
         async function connect(): Promise<void> {
             const { port, token } = await getApi()
@@ -105,7 +118,7 @@ export function useEvents(onEvent: (event: ApiEvent) => void): Link {
                 if (!stopped) {
                     tries += 1
                     setLink(tries > PATIENT_TRIES ? "silent" : "starting")
-                    timer = window.setTimeout(connect, RETRY_MS)
+                    void planRetry()
                 }
             }
         }
