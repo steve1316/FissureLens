@@ -1,6 +1,7 @@
 """Check how the service joins the trigger, the reader and the price worker. No window, game or network is involved."""
 
 import threading
+from contextlib import closing
 from pathlib import Path
 from queue import Queue
 from types import SimpleNamespace
@@ -25,6 +26,11 @@ from api.service import RESIZE
 from api.service import STREAM
 from api.service import MeasuredHud
 from api.service import Service
+from api.store.db import DB_NAME
+from api.store.db import open_db
+from api.store.settings import DUCATS
+from api.store.settings import Settings
+from api.store.settings import load_settings
 from api.trigger.lines import Signal
 
 # How long to wait for another thread before calling the test failed.
@@ -53,7 +59,7 @@ def service(events: Queue[dict], tmp_path: Path) -> Service:
     Returns:
         The service.
     """
-    return Service(tmp_path, load_bundled(), PriceBook(), events.put)
+    return Service(tmp_path, load_bundled(), PriceBook(), Settings(), events.put)
 
 
 def next_event(events: Queue[dict]) -> dict:
@@ -122,11 +128,11 @@ def test_silent_stream_uses_log(service: Service, events: Queue[dict]) -> None:
     job = service._job
     service._on_signal(LOG, Signal.GOT)
     assert service._job is job
-    assert "stream_silent" not in service.snapshot()[0]["problems"]
+    assert "stream_silent" not in service.snapshot()[1]["problems"]
 
     service._on_signal(LOG, Signal.GOT)
     assert (service._job.source, service._job is job) == (LOG, False)
-    assert "stream_silent" in service.snapshot()[0]["problems"]
+    assert "stream_silent" in service.snapshot()[1]["problems"]
 
 
 def test_no_request_while_open(service: Service, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -162,6 +168,26 @@ def test_no_request_while_open(service: Service, monkeypatch: pytest.MonkeyPatch
     service._prices._refresh()
     assert len(waits) >= 3
     assert open_during and not any(open_during)
+
+
+def test_settings_are_saved_and_sent_first(service: Service, events: Queue[dict], tmp_path: Path) -> None:
+    """A change is on the disk and in every window, and a new window gets it before any prices.
+
+    Args:
+        service: The service.
+        events: The sent events.
+        tmp_path: The service's data folder.
+    """
+    chosen = Settings(DUCATS, {"any": 1})
+    service.save_settings(chosen)
+    expected = {"type": "settings", "best_rule": DUCATS, "overlay": {"any": 1}}
+    assert events.get_nowait() == expected
+    with closing(open_db(tmp_path / DB_NAME)) as db:
+        assert load_settings(db) == chosen
+
+    service._shown = {"type": "rewards_read"}
+    assert [event["type"] for event in service.snapshot()] == ["settings", "status", "rewards_read"]
+    assert service.snapshot()[0] == expected
 
 
 def test_prices_follow_the_window(service: Service, events: Queue[dict], monkeypatch: pytest.MonkeyPatch) -> None:
@@ -218,7 +244,7 @@ def test_newest_hud_scale_wins(service: Service, measured: MeasuredHud | None, e
         expected: The scale to believe, when the file says 1.0 and was saved at 100.
     """
     service._config, service._measured = GameConfig(1.0, None, 100), measured
-    assert service.snapshot()[0]["hud_scale"] == expected
+    assert service.snapshot()[1]["hud_scale"] == expected
 
 
 @pytest.mark.parametrize(
@@ -240,5 +266,5 @@ def test_window_mode_is_never_guessed(service: Service, framed: bool, saved: str
         fullscreen: Whether the player is warned about fullscreen mode.
     """
     service._game, service._config = GAME._replace(framed=framed), GameConfig(1.0, saved, 0)
-    status = service.snapshot()[0]
+    status = service.snapshot()[1]
     assert (status["window_mode"], "fullscreen" in status["problems"]) == (expected, fullscreen)
