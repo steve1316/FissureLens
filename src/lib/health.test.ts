@@ -3,7 +3,7 @@ import { type Health, PROBLEMS, describeFailureOnGame, describePrices, findMessa
 import type { PriceState, Problem, Read, StatusEvent } from "./types"
 
 const HOTKEY = { key: "Ctrl+F8", works: true }
-const PRICES: PriceState = { have: 614, total: 614, left: 0, oldest_s: 3 * 3600 }
+const PRICES: PriceState = { have: 614, total: 614, left: 0, refresh: "ready", oldest_s: 3 * 3600 }
 const READ: Read = { at: Date.now() / 1000, count: 4, unsure: 0, tries: 2, total_ms: 312, reason: null, reward_screen: true, shown_at: Date.now() / 1000 }
 const STATUS: StatusEvent = {
     type: "status",
@@ -79,6 +79,13 @@ test("a lost sidecar is told apart from one that starts", () => {
 test("the game's row never guesses the window mode", () => {
     expect(step("Warframe").text).toMatch(/^1920 x 1080, Borderless, HUD scale 90%\./)
     expect(step("Warframe", { window_mode: null }).text).toContain("window mode unknown")
+})
+
+test("only the Prices row has a button, and it says why it cannot be pressed", () => {
+    expect(findSteps(healthWith()).filter(({ refresh }) => refresh)).toHaveLength(1)
+    expect(step("Prices").refresh).toMatchObject({ label: "Refresh", ready: true })
+    expect(step("Prices", { prices: { ...PRICES, left: 9, refresh: "running" } }).refresh).toMatchObject({ label: "Updating", ready: false })
+    expect(step("Prices", { prices: { ...PRICES, refresh: "young" } }).refresh).toMatchObject({ title: "All prices are only a few minutes old.", ready: false })
 })
 
 test("the age of the prices is in words", () => {

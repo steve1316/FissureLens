@@ -1,5 +1,6 @@
 """Check the price rules and the price build against a made-up server."""
 
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -17,6 +18,8 @@ from api.prices.build import BuildResult
 from api.prices.build import build_sold
 from api.prices.build import sold_price
 from api.prices.build import sold_queue
+from api.prices.worker import YOUNG_S
+from api.prices.worker import PriceWorker
 from api.store.db import open_db
 
 NOW = 1_000_000.0
@@ -136,6 +139,10 @@ def test_price_lifetime(tmp_path: Path) -> None:
     assert book.expired(["a"], SOLD, NOW + 8 * HOUR - 60) == []
     assert book.expired(["a"], SOLD, NOW + 8 * HOUR) == ["a"]
 
+    # The player asked for new prices. Those from before that are old, however young they are.
+    assert book.expired(["a"], SOLD, NOW + 60, since=NOW + 30) == ["a"]
+    assert book.expired(["a"], SOLD, NOW + 60, since=NOW - 30) == []
+
 
 @pytest.mark.parametrize(("code", "headers", "wait"), [(429, {"Retry-After": "30"}, 30), (509, {}, 900)])
 def test_build_stops_at_the_limit_then_resumes(market: Market, code: int, headers: dict, wait: int) -> None:
@@ -250,3 +257,30 @@ def test_lost_connection_is_named(market: Market) -> None:
         raise httpx.ConnectError("no internet")
 
     assert market.build(fail)[0].problem == "prices_offline"
+
+
+def test_refresh_only_when_it_helps(tmp_path: Path) -> None:
+    """The player can ask for new prices, but not twice, not within minutes and not while the market wants a break.
+
+    Args:
+        tmp_path: A new folder from pytest.
+    """
+    now, book = time.time(), PriceBook()
+    db = open_db(tmp_path / "test.db")
+    book.put(db, {"a": Price(SOLD, 10, 5, now)})
+    worker = PriceWorker(tmp_path, book, lambda: False, lambda _: None)
+    assert worker.state(["a"]) == "running"
+    worker._running = False
+    worker.refresh(["a"])
+    assert (worker.state(["a"]), worker._asked.is_set()) == ("young", False)
+
+    book.put(db, {"a": Price(SOLD, 10, 5, now - YOUNG_S - 60)})
+    db.close()
+    assert worker.state(["a"]) == "ready"
+    worker.problem = "prices_limited"
+    worker.refresh(["a"])
+    assert (worker.state(["a"]), worker._asked.is_set()) == ("limited", False)
+    worker.problem = None
+    worker.refresh(["a"])
+    assert (worker.state(["a"]), worker._asked.is_set()) == ("running", True)
+    assert book.expired(["a"], SOLD, now, worker._since) == ["a"]

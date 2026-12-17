@@ -68,7 +68,7 @@ def sold_price(statistics: dict, now: float) -> Price | None:
     return None
 
 
-def refresh_asking(client: httpx.Client, db: sqlite3.Connection, book: PriceBook, items: list[Item], now: float) -> int:
+def refresh_asking(client: httpx.Client, db: sqlite3.Connection, book: PriceBook, items: list[Item], now: float, since: float = 0) -> int:
     """Download every asking price in one call, unless the saved ones are still fresh.
 
     Args:
@@ -77,13 +77,14 @@ def refresh_asking(client: httpx.Client, db: sqlite3.Connection, book: PriceBook
         book: The price book to fill.
         items: The catalog.
         now: The current time in seconds since 1970.
+        since: Saved prices from before this time do not count as fresh.
 
     Returns:
         How many prices were saved. It is 0 when they are fresh or the download failed, and the old ones stay.
     """
     names = {item.market_id: item.name for item in items if item.market_id}
     # A few items are never in this list. So one fresh price means that the whole list is fresh.
-    if len(book.expired(list(names.values()), ASKING, now)) < len(names):
+    if len(book.expired(list(names.values()), ASKING, now, since)) < len(names):
         return 0
     try:
         rows = get_json(client, ASKING_URL)["payload"]["previous_day"]
@@ -94,18 +95,19 @@ def refresh_asking(client: httpx.Client, db: sqlite3.Connection, book: PriceBook
     return len(prices)
 
 
-def sold_queue(book: PriceBook, items: list[Item], now: float) -> list[Item]:
+def sold_queue(book: PriceBook, items: list[Item], now: float, since: float = 0) -> list[Item]:
     """List the items that need a new sold price, most valuable first.
 
     Args:
         book: The price book.
         items: The catalog.
         now: The current time in seconds since 1970.
+        since: Saved prices from before this time do not count as fresh.
 
     Returns:
         The items by asking price, then those without one.
     """
-    expired = set(book.expired([item.name for item in items if item.slug], SOLD, now))
+    expired = set(book.expired([item.name for item in items if item.slug], SOLD, now, since))
 
     def asking_platinum(item: Item) -> float:
         """Get what sellers want for an item.

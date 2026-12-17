@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { postRefresh } from "../lib/api"
 import { type Health, type Step, describeDetails, describeRead, findSteps } from "../lib/health"
 
 /** What each state looks like, and its name for screen readers. */
@@ -47,13 +48,18 @@ export function Checks({ health, version }: Props) {
     return (
         <div className="checks">
             <ol>
-                {findSteps(health).map(({ name, state, text }) => (
+                {findSteps(health).map(({ name, state, text, refresh }) => (
                     <li key={name} className={state}>
                         <span className="mark" role="img" aria-label={MARKS[state][1]}>
                             {MARKS[state][0]}
                         </span>
                         <b>{name}</b>
                         <p>{text}</p>
+                        {refresh ? (
+                            <button title={refresh.title} disabled={!refresh.ready} onClick={() => void postRefresh()}>
+                                {refresh.label}
+                            </button>
+                        ) : null}
                     </li>
                 ))}
             </ol>

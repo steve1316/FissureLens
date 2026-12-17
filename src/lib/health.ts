@@ -34,6 +34,18 @@ export interface Step {
     state: "works" | "broken" | "waiting"
     /** The details. */
     text: string
+    /** The button for new prices, in the row that has one. */
+    refresh?: Refresh
+}
+
+/** The button that asks for new prices. */
+interface Refresh {
+    /** What it says. */
+    label: string
+    /** What it does, or why it does nothing right now. */
+    title: string
+    /** Whether it can be pressed. */
+    ready: boolean
 }
 
 /**
@@ -46,14 +58,21 @@ export const PROBLEMS: Record<Problem, string> = {
     stream_silent: "The game's log stream did not report the last reward screen, so prices can come late. Press {key} on the reward screen.",
     fullscreen: "Warframe runs in fullscreen mode, which hides the overlay. Set its display mode to Borderless or Windowed.",
     language: "FissureLens can only read English so far. Set the game's language to English in its launcher.",
-    prices_offline: "No connection to warframe.market. Your saved prices still show. The next try is within 15 minutes.",
+    prices_offline: "No connection to warframe.market. Your saved prices still show. The next try is within 15 minutes, or press Refresh in Checks.",
     prices_limited: "warframe.market is busy, so the price update takes a break. Your saved prices still show, and it goes on by itself.",
-    prices_failed: "The last price update stopped early. Your saved prices still show. The next try is within 15 minutes.",
+    prices_failed: "The last price update stopped early. Your saved prices still show. The next try is within 15 minutes, or press Refresh in Checks.",
 }
 /** The same when there is nothing saved to show. */
 const NO_PRICES = "There are no prices yet, because the update from warframe.market did not get through. Check your internet connection. FissureLens keeps trying by itself."
 /** The problems that fix themselves. */
 const CALM: Problem[] = ["prices_offline", "prices_limited", "prices_failed"]
+/** What the Refresh button does, or why it does nothing right now. */
+const REFRESH: Record<PriceState["refresh"], string> = {
+    ready: "Download all prices again. It takes a few minutes.",
+    running: "New prices are on their way. Until they arrive, the old ones show.",
+    limited: "warframe.market is busy. The update goes on by itself.",
+    young: "All prices are only a few minutes old.",
+}
 /** The sidecar runs, but nobody answers. */
 const SILENT = "The part that reads the screen does not answer. Quit FissureLens from the tray and open it again."
 
@@ -290,20 +309,21 @@ function checkReading({ problems, reads }: StatusEvent, hotkey: Hotkey): Step {
  * @returns The step.
  */
 function checkPrices({ problems, prices }: StatusEvent): Step {
-    const name = "Prices"
+    const refresh = { label: prices.refresh === "running" ? "Updating" : "Refresh", title: REFRESH[prices.refresh], ready: prices.refresh === "ready" }
+    const step = { name: "Prices", refresh }
     const problem = problems.find((each) => CALM.includes(each))
     if (problem) {
-        return prices.have ? { name, state: "waiting", text: `${describePrices(prices)}. ${PROBLEMS[problem]}` } : { name, state: "broken", text: NO_PRICES }
+        return prices.have ? { ...step, state: "waiting", text: `${describePrices(prices)}. ${PROBLEMS[problem]}` } : { ...step, state: "broken", text: NO_PRICES }
     }
     if (prices.left) {
         return {
-            name,
+            ...step,
             state: "waiting",
             text: `Updating, ${prices.left} of ${prices.total} items to go. ${prices.have < prices.total ? "Items without a price say so." : "The old prices show until then."}`,
         }
     }
     const count = prices.have < prices.total ? `${prices.have} of ${prices.total}` : `All ${prices.total}`
-    return { name, state: "works", text: `${count} tradable relic rewards have a price. ${describePrices(prices)}.` }
+    return { ...step, state: "works", text: `${count} tradable relic rewards have a price. ${describePrices(prices)}.` }
 }
 
 /**

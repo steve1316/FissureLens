@@ -59,6 +59,11 @@ export async function postRead(): Promise<void> {
     await post("/read")
 }
 
+/** Ask for every price to be downloaded again. The status says how far that is. */
+export async function postRefresh(): Promise<void> {
+    await post("/refresh")
+}
+
 /**
  * Report that prices are visible, so the log can tell how long the player waited.
  *

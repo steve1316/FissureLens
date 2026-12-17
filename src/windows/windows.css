@@ -267,6 +267,18 @@ html:has(.app):not(.taller) {
     border-bottom: 1px solid var(--line);
 }
 
+/* Only the row with a button gives up the room for it. */
+.app .checks li:has(button) {
+    grid-template-columns: 18px 92px 1fr auto;
+}
+
+.app .checks li button {
+    align-self: center;
+    min-width: 76px;
+    padding: 2px 9px;
+    font-size: 12px;
+}
+
 .app .mark {
     width: 18px;
     height: 18px;

@@ -166,6 +166,11 @@ def create_app(service: Service, hub: Hub, token: str) -> FastAPI:
         """
         service.save_settings(Settings(**body.model_dump()))
 
+    @app.post("/refresh", dependencies=[Depends(check_token)])
+    def refresh() -> None:
+        """Download every price again."""
+        service.refresh_prices()
+
     @app.websocket("/ws")
     async def events(socket: WebSocket, token: str = "") -> None:
         """Send events until the window goes away. The token is in the address, because browsers cannot set headers here.
