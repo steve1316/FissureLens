@@ -1,0 +1,68 @@
+import { expect, test } from "vitest"
+import { type Health, PROBLEMS, describePrices, findMessages } from "./health"
+import type { PriceState, Problem, Read, StatusEvent } from "./types"
+
+const HOTKEY = { key: "Ctrl+F8", works: true }
+const PRICES: PriceState = { have: 614, total: 614, left: 0, oldest_s: 3 * 3600 }
+const READ: Read = { at: Date.now() / 1000, count: 4, unsure: 0, tries: 2, total_ms: 312, reason: null, reward_screen: true, shown_at: Date.now() / 1000 }
+const STATUS: StatusEvent = {
+    type: "status",
+    game: true,
+    area: { left: 0, top: 0, width: 1920, height: 1080 },
+    scale: 1,
+    window_mode: "MODE_BORDERLESS",
+    hud_scale: 0.9,
+    trigger: "stream",
+    prices: PRICES,
+    problems: [],
+    reads: [READ],
+    windows: "Windows 10 (build 19045)",
+}
+
+/**
+ * Describe an app that works, with some parts of its status changed.
+ *
+ * @param changes The parts.
+ * @returns What the messages are made from.
+ */
+function healthWith(changes: Partial<StatusEvent> = {}): Health {
+    return { link: "up", status: { ...STATUS, ...changes }, hotkey: HOTKEY }
+}
+
+test("all is well", () => {
+    expect(findMessages(healthWith())).toEqual([{ text: "Ready. Prices show by themselves when rewards appear. If they do not, press Ctrl+F8.", tone: "fine" }])
+})
+
+test.each(Object.keys(PROBLEMS) as Problem[])("the problem %s gets a sentence of its own", (problem) => {
+    const [message, ...others] = findMessages(healthWith({ problems: [problem] }))
+    expect(others).toEqual([])
+    expect(message.text).toBe(PROBLEMS[problem].replace("{key}", "Ctrl+F8"))
+    expect(message.tone).toBe(problem.startsWith("prices_") ? "calm" : "act")
+})
+
+test("a failed read stays worth a message for ten minutes", () => {
+    const failed: Read = { ...READ, reason: "hidden", shown_at: null }
+    expect(findMessages(healthWith({ reads: [failed] }))[0].text).toContain("another window covered it")
+    expect(findMessages(healthWith({ reads: [{ ...failed, at: failed.at - 601 }] }))[0].tone).toBe("fine")
+    expect(findMessages(healthWith({ reads: [{ ...failed, reward_screen: false }] }))[0].tone).toBe("fine")
+})
+
+test("fullscreen mode explains a black picture", () => {
+    const messages = findMessages(healthWith({ problems: ["fullscreen"], reads: [{ ...READ, reason: "black" }] }))
+    expect(messages.map(({ text }) => text)).toEqual([PROBLEMS.fullscreen])
+})
+
+test("no prices at all is worse than old ones", () => {
+    const changes: Partial<StatusEvent> = { problems: ["prices_offline"], prices: { ...PRICES, have: 0, oldest_s: null } }
+    expect(findMessages(healthWith(changes))[0].tone).toBe("act")
+})
+
+test("a lost sidecar is told apart from one that starts", () => {
+    expect(findMessages({ link: "silent", status: STATUS, hotkey: HOTKEY })[0].tone).toBe("act")
+    expect(findMessages({ link: "starting", status: null, hotkey: HOTKEY })).toEqual([{ text: "Starting...", tone: "calm" }])
+})
+
+test("the age of the prices is in words", () => {
+    expect([30, 120, 3600, 7.9 * 3600].map((oldest_s) => describePrices({ ...PRICES, oldest_s }))).toEqual(["Up to 1 minute old", "Up to 2 minutes old", "Up to 1 hour old", "Up to 7 hours old"])
+    expect(describePrices({ ...PRICES, have: 20, left: 594 })).toBe("20 of 614 items so far")
+})

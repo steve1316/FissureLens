@@ -5,6 +5,7 @@ closes forgotten screens and sends the status. `_lock` guards everything they sh
 """
 
 import logging
+import sys
 import threading
 import time
 from collections import Counter
@@ -63,6 +64,11 @@ RESIZE = "resize"
 SAME_HUD = 0.025
 # How many reads Checks lists. Its hint says "the last ten".
 KEPT_READS = 10
+# Windows 11 still calls itself version 10, and only its builds start here.
+WINDOWS_11_BUILD = 22000
+
+BUILD = sys.getwindowsversion().build
+WINDOWS = f"Windows {11 if BUILD >= WINDOWS_11_BUILD else 10} (build {BUILD})"
 
 log = logging.getLogger("fissurelens")
 
@@ -473,6 +479,7 @@ class Service:
         Returns:
             The `status` event.
         """
+        game = self._game
         prices = [price for name in self._names if (price := self._book.get(name))]
         working = self._stream.owned and not self._stream_silent
         problems = {
@@ -485,7 +492,9 @@ class Service:
         found = [code for code, present in problems.items() if present]
         return {
             "type": "status",
-            "game": self._game is not None,
+            "game": game is not None,
+            "area": make_area(game),
+            "scale": self._expected_scale(game) if game else None,
             "window_mode": self._window_mode(),
             "hud_scale": self._hud_scale(),
             "trigger": STREAM if working else LOG if LOG_FILE.exists() else "none",
@@ -497,4 +506,5 @@ class Service:
             },
             "problems": found + [self._prices.problem] * bool(self._prices.problem),
             "reads": [dict(read) for read in self._reads],
+            "windows": WINDOWS,
         }

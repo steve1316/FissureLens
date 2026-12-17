@@ -22,7 +22,7 @@ from api.prices.book import PriceBook
 ASKING_URL = f"{MARKET_URL}/v1/tools/ducats"
 SOLD_URL = MARKET_URL + "/v1/items/{slug}/statistics"
 
-# Wait before trying again when the server does not say how long.
+# Wait before trying again when the server does not say how long. The messages in `src/lib/health.ts` say "within 15 minutes".
 RETRY_AFTER_S = 900
 MAX_ERRORS_IN_A_ROW = 3
 # Too many requests, and too many connections.

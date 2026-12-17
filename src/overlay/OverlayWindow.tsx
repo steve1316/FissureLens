@@ -96,7 +96,7 @@ export function OverlayWindow() {
         }
     }
 
-    const connected = useEvents((event) => void onEvent(event))
+    const connected = useEvents((event) => void onEvent(event)) === "up"
 
     const onLost = useEffectEvent(() => void hide())
     useEffect(() => {
