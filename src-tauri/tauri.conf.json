@@ -25,6 +25,21 @@
                 "shadow": false
             },
             {
+                "label": "editor",
+                "create": false,
+                "title": "FissureLens - Overlay",
+                "url": "/editor",
+                "width": 860,
+                "height": 710,
+                "minWidth": 800,
+                "minHeight": 620,
+                "preventOverflow": true,
+                "visible": false,
+                "backgroundColor": "#17191d",
+                "decorations": false,
+                "shadow": false
+            },
+            {
                 "label": "overlay",
                 "create": false,
                 "title": "FissureLens overlay",

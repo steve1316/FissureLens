@@ -12,7 +12,10 @@ use serde::Serialize;
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, State, WebviewWindowBuilder, WindowEvent, include_image};
+use tauri::{
+    AppHandle, Emitter, Manager, State, WebviewWindow, WebviewWindowBuilder, WindowEvent,
+    include_image,
+};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 use sidecar::Api;
@@ -23,7 +26,10 @@ const HOTKEY: &str = "Ctrl+F8";
 const READ_NOW: &str = "read-now";
 /// The names of the windows in `tauri.conf.json`.
 const MAIN: &str = "main";
+const EDITOR: &str = "editor";
 const OVERLAY: &str = "overlay";
+/// The event that tells the main window whether the editor is open.
+const EDITOR_SHOWN: &str = "editor-shown";
 /// The name of the tray icon, and what it says while all is well.
 const TRAY: &str = "tray";
 const TOOLTIP: &str = "FissureLens";
@@ -66,6 +72,19 @@ fn has_given_up(given_up: State<'_, GivenUp>) -> bool {
     given_up.0.load(Ordering::Relaxed)
 }
 
+/// Open the editor, or close it when it is already open. It is made hidden with the other windows, so it opens at once.
+#[tauri::command]
+fn toggle_editor(app: AppHandle) -> tauri::Result<()> {
+    let Some(window) = app.get_webview_window(EDITOR) else {
+        return Ok(());
+    };
+    if window.is_visible()? && !window.is_minimized()? {
+        return window.close();
+    }
+    bring_up(&window);
+    app.emit_to(MAIN, EDITOR_SHOWN, true)
+}
+
 /// Mark the tray icon while the player has to do something, and say what. The main window decides that.
 #[tauri::command]
 fn set_alert(app: AppHandle, alert: Option<String>) -> tauri::Result<()> {
@@ -84,12 +103,17 @@ fn set_alert(app: AppHandle, alert: Option<String>) -> tauri::Result<()> {
     }
 }
 
+/// Bring a window to the front, even from the tray.
+fn bring_up(window: &WebviewWindow) {
+    let _ = window.show();
+    let _ = window.unminimize();
+    let _ = window.set_focus();
+}
+
 /// Bring the main window to the front.
 fn show_main(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(MAIN) {
-        let _ = window.show();
-        let _ = window.unminimize();
-        let _ = window.set_focus();
+        bring_up(&window);
     }
 }
 
@@ -158,16 +182,20 @@ fn main() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            // Closing the main window leaves the app in the tray.
+            // Closing a window only hides it. The app stays in the tray, and the editor keeps its undo steps.
             if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
                 let _ = window.hide();
+                if window.label() == EDITOR {
+                    let _ = window.emit_to(MAIN, EDITOR_SHOWN, false);
+                }
             }
         })
         .invoke_handler(tauri::generate_handler![
             get_api,
             get_hotkey,
             has_given_up,
+            toggle_editor,
             set_alert
         ])
         .run(tauri::generate_context!())

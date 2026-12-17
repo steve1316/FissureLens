@@ -210,12 +210,18 @@ export function useVersion(): string {
 /**
  * Keep up with how things are.
  *
+ * @param onEvent Also gets every event.
  * @returns What the messages are made from.
  */
-export function useHealth(): Health {
+export function useHealth(onEvent?: (event: ApiEvent) => void): Health {
     const [status, setStatus] = useState<StatusEvent | null>(null)
     const hotkey = useHotkey()
-    const link = useEvents((event) => event.type === "status" && setStatus(event))
+    const link = useEvents((event) => {
+        if (event.type === "status") {
+            setStatus(event)
+        }
+        onEvent?.(event)
+    })
 
     return { link, status, hotkey }
 }
