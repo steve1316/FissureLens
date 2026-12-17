@@ -1,9 +1,11 @@
 import { useState } from "react"
+import { PROBLEMS } from "../lib/health"
 import type { StatusEvent } from "../lib/types"
 import { type Align, type BestRule, type LayoutName, type Look, OPACITY, type PlatinumSide, SIZE, arrange, defaultLook } from "../overlay/look"
 import { SMALL_TEXT, findCovered, panelEdge } from "../overlay/place"
 import { LineList, type Order } from "./LineList"
 import { Preview } from "./Preview"
+import type { SampleControl } from "./useSample"
 import type { SettingsStore } from "./useSettings"
 import "./editor.css"
 
@@ -71,6 +73,8 @@ interface SliderProps {
 interface Props {
     /** The settings and how to change them. */
     store: SettingsStore
+    /** The sample prices on the game. */
+    sample: SampleControl
     /** How things are, or null without a connection. */
     status: StatusEvent | null
 }
@@ -112,11 +116,12 @@ function Slider({ label, value, range, step, onChange }: SliderProps) {
  *
  * @param props The settings and the state of the game.
  */
-export function Editor({ store, status }: Props) {
+export function Editor({ store, sample, status }: Props) {
     const { settings, change } = store
     const [count, setCount] = useState(4)
     const [tooltip, setTooltip] = useState(false)
     const [text, setText] = useState(100)
+    const [notice, setNotice] = useState("")
     // The order while the player drags a line. It is saved when they let go.
     const [sorting, setSorting] = useState<Order | null>(null)
 
@@ -147,6 +152,18 @@ export function Editor({ store, status }: Props) {
         change({ bestRule, look: { ...look, ...part } }, key)
     }
 
+    /** Put sample prices on the game, or say why that does not work. */
+    async function onShow(): Promise<void> {
+        if (status?.problems.includes("fullscreen")) {
+            setNotice(PROBLEMS.fullscreen)
+            return
+        }
+        setNotice("")
+        if (!(await sample.show(count))) {
+            setNotice("Open Warframe first. This also does not work while a reward screen is open.")
+        }
+    }
+
     return (
         <div className="editor">
             <div className="bar">
@@ -157,7 +174,15 @@ export function Editor({ store, status }: Props) {
                     Undo
                 </button>
                 <button onClick={() => changeLook(defaultLook())}>Reset</button>
+                <button className="main" disabled={!status} onClick={() => (sample.showing ? sample.hide() : void onShow())}>
+                    {sample.showing ? "Hide in-game" : "Show in-game"}
+                </button>
             </div>
+            {notice ? (
+                <p className="warning" role="alert">
+                    {notice}
+                </p>
+            ) : null}
             <Preview
                 look={look}
                 rule={bestRule}

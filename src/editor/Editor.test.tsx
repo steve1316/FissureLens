@@ -18,8 +18,9 @@ let root: Root
  * @param look The look that it starts with.
  */
 async function render(look: Look): Promise<void> {
+    const sample = { showing: false, show: vi.fn(), hide: vi.fn(), receive: vi.fn() }
     const store = { ...STORE, settings: { bestRule: "platinum" as const, look } }
-    await act(async () => root.render(<Editor store={store} status={null} />))
+    await act(async () => root.render(<Editor store={store} sample={sample} status={null} />))
 }
 
 beforeEach(async () => {
