@@ -32,6 +32,7 @@ from api.ocr.engine import OcrEngine
 from api.pipeline import read_rewards
 from api.prices.book import PriceBook
 from api.prices.worker import PriceWorker
+from api.store.settings import PLATINUM
 from api.trigger.debug_stream import DebugStream
 from api.trigger.lines import Signal
 from api.trigger.log_tail import LogTail
@@ -286,7 +287,7 @@ class Service:
             (time.monotonic() - job.asked_at) * 1000,
             outcome.reason,
         )
-        return make_read_event(job.screen, job.source == HOTKEY, outcome.reading, outcome.reason, game)
+        return make_read_event(job.screen, job.source == HOTKEY, outcome.reading, outcome.reason, game, PLATINUM)
 
     def _run_clock(self) -> None:
         """Look after everything that depends on time: forgotten screens, the game's window and the status."""
