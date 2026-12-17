@@ -8,6 +8,7 @@ import logging
 import threading
 import time
 from collections import Counter
+from collections import deque
 from collections.abc import Callable
 from contextlib import closing
 from pathlib import Path
@@ -60,6 +61,8 @@ RESIZE = "resize"
 
 # How far the HUD scale measured on a reward screen may be from the saved one and still be the same. The measuring is rarely off by more than 0.01.
 SAME_HUD = 0.025
+# How many reads Checks lists. Its hint says "the last ten".
+KEPT_READS = 10
 
 log = logging.getLogger("fissurelens")
 
@@ -118,7 +121,8 @@ class Service:
         self._shown: dict | None = None
         # Where the game was when the windows were last told. `None` while it is minimized.
         self._shown_area: dict | None = None
-        self._last_read: dict | None = None
+        # The last reads, newest first. They are never saved.
+        self._reads: deque[dict] = deque(maxlen=KEPT_READS)
         # Whether the OCR models could not be loaded.
         self._reader_broken = False
         # How many lines of each kind the stream has given us that the log file has not. The file repeats each one later.
@@ -166,8 +170,11 @@ class Service:
             screen: The number of the screen whose prices are now visible.
         """
         with self._lock:
-            if self._shown and screen == self._number:
+            # Prices that follow a moved window are shown again, and only the first time counts.
+            if self._shown and screen == self._number and not self._reads[0]["shown_at"]:
+                self._reads[0]["shown_at"] = time.time()
                 log.info("Screen %d: shown after %d ms", screen, (time.monotonic() - self._asked_at) * 1000)
+                self._send(self._status())
 
     def save_settings(self, settings: Settings) -> None:
         """Save what the player chose, then tell every window. The best pick rule counts from the next read on.
@@ -268,22 +275,33 @@ class Service:
                 self._job_ready.wait_for(lambda: self._job)
                 job = self._job
             try:
-                event = self._read(engine, job)
+                event, outcome = self._read(engine, job)
             except Exception:
                 log.exception("Screen %d: the read broke", job.screen)
-                event = self._fail(job, "error", self._game)
+                event, outcome = self._fail(job, "error", self._game), Outcome(None, "error", 0, 0)
             with self._lock:
                 # The screen closed, or a newer read took over.
                 if self._job is not job:
                     continue
                 self._job = None
                 total_ms = round((time.monotonic() - job.asked_at) * 1000)
-                self._last_read = {"at": time.time(), "count": len(event.get("cards", [])), "total_ms": total_ms, "reason": event.get("reason")}
+                cards = event.get("cards", [])
+                read = {
+                    "at": time.time(),
+                    "count": len(cards),
+                    "unsure": sum(card["name"] is None for card in cards),
+                    "tries": outcome.reads,
+                    "total_ms": total_ms,
+                    "reason": outcome.reason,
+                    "reward_screen": not self._screen.by_hotkey,
+                    "shown_at": None,
+                }
+                self._reads.appendleft(read)
                 self._shown, self._shown_area = event, event["window"]
                 self._send(event)
                 self._send(self._status())
 
-    def _read(self, engine: OcrEngine | None, job: Job) -> dict:
+    def _read(self, engine: OcrEngine | None, job: Job) -> tuple[dict, Outcome]:
         """Read one screen. It uses nothing but memory and the screen.
 
         Args:
@@ -291,7 +309,7 @@ class Service:
             job: What to read.
 
         Returns:
-            The event for the overlay.
+            The event for the overlay, and how the read went.
         """
         game = self._find_game()
         waited_ms = (time.monotonic() - job.asked_at) * 1000
@@ -324,8 +342,8 @@ class Service:
             outcome.reason,
         )
         if not outcome.reading:
-            return self._fail(job, outcome.reason, game)
-        return make_read_event(job.screen, job.source == HOTKEY, outcome.reading, None, game, self._settings.best_rule)
+            return self._fail(job, outcome.reason, game), outcome
+        return make_read_event(job.screen, job.source == HOTKEY, outcome.reading, None, game, self._settings.best_rule), outcome
 
     def _fail(self, job: Job, reason: str | None, game: GameWindow | None) -> dict:
         """Describe a read that found nothing.
@@ -478,5 +496,5 @@ class Service:
                 "oldest_s": round(time.time() - min(price.fetched_at for price in prices)) if prices else None,
             },
             "problems": found + [self._prices.problem] * bool(self._prices.problem),
-            "last_read": self._last_read,
+            "reads": [dict(read) for read in self._reads],
         }

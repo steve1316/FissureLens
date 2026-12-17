@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core"
 import { useEffect, useState } from "react"
 import { useEvents } from "../lib/api"
-import type { LastRead, PriceState, Problem, StatusEvent } from "../lib/types"
+import type { PriceState, Problem, Read, StatusEvent } from "../lib/types"
 import "./home.css"
 
 /** The key that reads the screen. */
@@ -67,10 +67,10 @@ function describePrices(prices: PriceState): string {
 /**
  * Describe the last read.
  *
- * @param read The read, or null before the first one.
+ * @param read The read, or undefined before the first one.
  * @returns One line.
  */
-function describeRead(read: LastRead | null): string {
+function describeRead(read: Read | undefined): string {
     if (!read) {
         return "None yet"
     }
@@ -108,7 +108,7 @@ export function Home() {
         ["Reward screens", TRIGGERS[status.trigger].replace("{key}", hotkey.key)],
         ["Prices", describePrices(status.prices)],
         ["Read the screen now", hotkey.key],
-        ["Last read", describeRead(status.last_read)],
+        ["Last read", describeRead(status.reads[0])],
     ]
     return (
         <main className="home">

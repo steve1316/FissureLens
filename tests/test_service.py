@@ -285,3 +285,17 @@ def test_broken_reader_still_answers(service: Service, events: Queue[dict], monk
     assert next_event(events)["type"] == "screen_opened"
     assert next_event(events)["reason"] == "no_reader"
     assert "reader_broken" in events.get(timeout=LIMIT_S)["problems"]
+
+
+def test_shown_counts_once(service: Service) -> None:
+    """Prices that follow a moved window are shown again, and the first time stays.
+
+    Args:
+        service: The service.
+    """
+    service._shown = {"type": "rewards_read"}
+    service._reads.appendleft({"shown_at": None})
+    service.note_shown(0)
+    first = service._reads[0]["shown_at"]
+    service.note_shown(0)
+    assert first and service._reads[0]["shown_at"] is first

@@ -44,6 +44,11 @@ class Screen:
         """Whether a reward screen is open or about to be."""
         return self._deadline is not None
 
+    @property
+    def by_hotkey(self) -> bool:
+        """Whether only the hotkey opened the last screen, so maybe there was no reward screen at all."""
+        return self._by_hotkey
+
     def signal(self, signal: Signal, now: float) -> Action | None:
         """Handle one of the game's lines.
 
