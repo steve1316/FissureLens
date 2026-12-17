@@ -49,14 +49,15 @@ def create_client(
             request: The request about to be sent.
         """
         nonlocal next_start
+        is_market = request.url.host == market_host
+        wait = next_start - clock()
+        if is_market and wait > 0:
+            sleep(wait)
+        # This comes last, because a screen can open during the wait above.
         while should_pause():
             sleep(PAUSE_STEP_S)
-        if request.url.host != market_host:
-            return
-        wait = next_start - clock()
-        if wait > 0:
-            sleep(wait)
-        next_start = clock() + REQUEST_GAP_S
+        if is_market:
+            next_start = clock() + REQUEST_GAP_S
 
     return httpx.Client(headers={"User-Agent": USER_AGENT}, timeout=TIMEOUT_S, follow_redirects=True, transport=transport, event_hooks={"request": [wait_for_turn]})
 
