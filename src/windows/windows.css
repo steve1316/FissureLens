@@ -1,0 +1,166 @@
+/* Only our own windows have a background. The overlay shares the document styles and must stay see-through. */
+.app {
+    --background: #17191d;
+    --ink: #e2e6eb;
+    --dim: #9fa6b0;
+    --line: #363a41;
+    --edge: #4a4f58;
+    --raised: #202328;
+    --hover: #2b2f36;
+    --bar: #0e0f12;
+    --blue: #45c4f5;
+    --on-blue: #06202c;
+    --amber: #ffc861;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    padding: 1px;
+    background: var(--background);
+    color: var(--ink);
+    color-scheme: dark;
+    font:
+        14px/1.45 "Bahnschrift",
+        "Segoe UI",
+        sans-serif;
+}
+
+.app.full {
+    height: 100vh;
+}
+
+/* A window is whole pixels tall and its content may not be. Without this, the last row of the window shows the white page. */
+html:has(.app) {
+    background: #17191d;
+}
+
+/* The window follows its content a moment later, and a scroll bar must not flash up in between. `taller` is for content that the screen cannot hold. */
+html:has(.app):not(.taller) {
+    overflow: hidden;
+}
+
+/* The border follows the window and not the content, so it is always on the very edge. */
+.app::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    border: 1px solid #484d55;
+    pointer-events: none;
+}
+
+/* It stays in view when a window is too tall for the screen and scrolls. */
+.app header {
+    position: sticky;
+    top: 0;
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    height: 34px;
+    padding-left: 8px;
+    background: var(--bar);
+    border-bottom: 1px solid #484d55;
+    font-size: 14px;
+    cursor: default;
+    user-select: none;
+}
+
+.app .edge {
+    position: fixed;
+    top: 35px;
+    right: 0;
+    bottom: 0;
+    z-index: 11;
+    width: 6px;
+    cursor: ew-resize;
+    touch-action: none;
+}
+
+.app header img {
+    width: 22px;
+    height: 22px;
+}
+
+/* This font sits high in its line, so center the letters themselves. */
+.app header b,
+.app header span {
+    text-box: trim-both cap alphabetic;
+}
+
+.app header b {
+    font-weight: 600;
+}
+
+.app header span {
+    color: var(--dim);
+    font-size: 12px;
+}
+
+.app header button {
+    display: grid;
+    place-items: center;
+    align-self: stretch;
+    width: 38px;
+    padding: 0;
+    background: none;
+    border: 0;
+}
+
+.app header button:first-of-type {
+    margin-left: auto;
+}
+
+.app header .close:hover {
+    background: #c42b1c;
+    color: #fff;
+}
+
+.app main {
+    flex: 1;
+    min-height: 0;
+}
+
+.app.full main {
+    overflow: auto;
+}
+
+.app button {
+    padding: 4px 11px;
+    background: var(--raised);
+    border: 1px solid var(--edge);
+    border-radius: 0;
+    color: var(--ink);
+    cursor: pointer;
+    font: inherit;
+}
+
+/* `:where` keeps this weak, so a main or pressed button keeps its own color. */
+.app button:hover:where(:not(:disabled)) {
+    background: var(--hover);
+}
+
+.app button:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+}
+
+.app button.main {
+    background: var(--blue);
+    border-color: var(--blue);
+    color: var(--on-blue);
+    font-weight: 600;
+}
+
+.app button.main:hover:not(:disabled) {
+    background: #6ad1f8;
+}
+
+.app :focus-visible {
+    outline: 2px solid var(--blue);
+    outline-offset: -2px;
+}
+
+.app .hint {
+    color: var(--dim);
+    font-size: 12px;
+}
