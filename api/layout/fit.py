@@ -6,6 +6,7 @@ centered in the window and shrinks toward the window's middle, so the same numbe
 
 from typing import NamedTuple
 
+# `src/overlay/place.ts` has the same pitch, size and top edge, so change both together.
 # Distance between the centers of two neighboring cards.
 CARD_PITCH = 242
 # The card's art: its size, and how far its top edge sits above the window's middle.
