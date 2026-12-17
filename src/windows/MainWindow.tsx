@@ -1,11 +1,17 @@
+import { useState } from "react"
 import { useHealth, useVersion } from "../lib/api"
 import { describeLastRead, describePrices, findMessages } from "../lib/health"
+import { Checks } from "./Checks"
 import { Frame } from "./Frame"
 
-/** The small window: the prices, the last read and one sentence that says how things are. */
+/**
+ * The small window: the prices, the last read and one sentence that says how things are. The Checks button opens the details below it and closes
+ * them again.
+ */
 export function MainWindow() {
     const version = useVersion()
     const health = useHealth()
+    const [checking, setChecking] = useState(false)
     const status = health.link === "up" ? health.status : null
     const messages = findMessages(health)
     const { tone } = messages[0]
@@ -30,7 +36,14 @@ export function MainWindow() {
                         <p key={text}>{text}</p>
                     ))}
                 </div>
+                <button aria-expanded={checking} onClick={() => setChecking(!checking)}>
+                    Checks
+                    <svg viewBox="0 0 10 6" width="9" height="6" aria-hidden="true">
+                        <path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" />
+                    </svg>
+                </button>
             </div>
+            {checking ? <Checks health={health} version={version} /> : null}
         </Frame>
     )
 }

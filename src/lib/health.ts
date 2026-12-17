@@ -5,6 +5,8 @@ import type { PriceState, Problem, Read, ReadReason, StatusEvent } from "./types
 
 /** How long a failed read stays worth a message. After that it only counts as history. */
 const FAILED_READ_S = 600
+/** Prices that take longer than this to show are not coming. */
+const SHOW_LIMIT_S = 3
 
 /** Everything that the messages are made from. */
 export interface Health {
@@ -22,6 +24,16 @@ export interface Message {
     text: string
     /** `act` when the player has to do something, `calm` when it fixes itself, `fine` when all is well. */
     tone: "act" | "calm" | "fine"
+}
+
+/** One of the steps between a reward screen and its prices. */
+export interface Step {
+    /** Its name. */
+    name: string
+    /** Whether it works, is broken, or has nothing to say yet. */
+    state: "works" | "broken" | "waiting"
+    /** The details. */
+    text: string
 }
 
 /**
@@ -62,6 +74,15 @@ const FAILED_ON_GAME: Record<ReadReason, string> = {
     no_game: "Warframe was not found.",
     no_reader: "The text reader did not start. Open FissureLens again.",
     error: "The screen could not be read.",
+}
+/** The same for the list of reads. */
+const FAILED_READS: Record<ReadReason, string> = {
+    no_rewards: "No item names found",
+    black: "Black picture",
+    hidden: "Covered or off the screen",
+    no_game: "Warframe was minimized",
+    no_reader: "The text reader did not start",
+    error: "Error while reading",
 }
 
 /**
@@ -112,6 +133,17 @@ export function describeLastRead(read: Read | undefined): string {
         return "None yet"
     }
     return `${read.reason ? "Failed" : `${countOf(read.count, "reward")} in ${read.total_ms} ms`}, ${describeTime(read.at)}`
+}
+
+/**
+ * Describe a read for the list of reads.
+ *
+ * @param read The read.
+ * @returns The time and the result.
+ */
+export function describeRead(read: Read): { time: string; result: string } {
+    const unsure = read.unsure ? `, ${read.unsure} unsure` : ""
+    return { time: describeTime(read.at), result: read.reason ? FAILED_READS[read.reason] : `${countOf(read.count, "reward")}${unsure}, ${read.total_ms} ms` }
 }
 
 /**
@@ -167,4 +199,168 @@ export function findMessages({ link, status, hotkey }: Health): Message[] {
         return [{ text: `Updating prices, ${prices.left} to go.`, tone: "fine" }]
     }
     return [{ text: `Ready. Prices show by themselves when rewards appear. If they do not, press ${hotkey.key}.`, tone: "fine" }]
+}
+
+/**
+ * Name the game's window mode as its menu does.
+ *
+ * @param mode The mode, or null when nothing says for sure.
+ * @returns Such as `Borderless`. An unknown mode is called that, because a guess could be wrong.
+ */
+function describeMode(mode: string | null): string {
+    if (!mode) {
+        return "window mode unknown"
+    }
+    const word = mode.replace(/^MODE_/, "").toLowerCase()
+    return word.charAt(0).toUpperCase() + word.slice(1)
+}
+
+/**
+ * Check the step that finds the game.
+ *
+ * @param status What the sidecar said.
+ * @returns The step.
+ */
+function checkGame({ area, problems, window_mode: mode, hud_scale: hud }: StatusEvent): Step {
+    const name = "Warframe"
+    if (problems.includes("language")) {
+        return { name, state: "broken", text: PROBLEMS.language }
+    }
+    if (!area) {
+        return { name, state: "waiting", text: "Not running, or minimized." }
+    }
+    return {
+        name,
+        state: "works",
+        text: `${area.width} x ${area.height}, ${describeMode(mode)}, HUD scale ${Math.round(hud * 100)}%. If you change the scale, this updates by the next reward screen.`,
+    }
+}
+
+/**
+ * Check the step that notices a reward screen.
+ *
+ * @param status What the sidecar said.
+ * @returns The step.
+ */
+function checkTrigger({ problems, reads, trigger }: StatusEvent): Step {
+    const name = "Reward screen"
+    if (problems.includes("stream_taken")) {
+        return { name, state: "broken", text: "Noticed late, because another program uses the game's log stream. Close WFInfo or DebugView." }
+    }
+    if (problems.includes("stream_silent")) {
+        return { name, state: "broken", text: "Noticed late, because the game's log stream did not report the last one. The hotkey is faster." }
+    }
+    if (!reads.some((read) => read.reward_screen)) {
+        return { name, state: "waiting", text: "No reward screen yet." }
+    }
+    return { name, state: "works", text: trigger === "stream" ? "Noticed at once, from the game's log stream." : "Noticed late, from the game's log file." }
+}
+
+/**
+ * Check the step that reads the item names.
+ *
+ * @param status What the sidecar said.
+ * @param hotkey The key that reads the screen.
+ * @returns The step.
+ */
+function checkReading({ problems, reads }: StatusEvent, hotkey: Hotkey): Step {
+    const name = "Reading"
+    const last: Read | undefined = reads[0]
+    if (problems.includes("reader_broken")) {
+        return { name, state: "broken", text: PROBLEMS.reader_broken }
+    }
+    if (!last) {
+        return { name, state: "waiting", text: "No reward screen yet." }
+    }
+    if (!last.reason) {
+        const unsure = last.unsure ? " The rest show as unsure." : ""
+        return { name, state: "works", text: `Read ${last.count - last.unsure} of ${countOf(last.count, "name")} in ${last.total_ms} ms.${unsure}` }
+    }
+    if (!last.reward_screen) {
+        return { name, state: "waiting", text: `${hotkey.key} was pressed, but there was no reward screen to read. ${FAILED_READS[last.reason]}.` }
+    }
+    const looked = last.reason === "no_rewards" ? `Looked ${countOf(last.tries, "time")} in ${Math.round(last.total_ms / 1000)} seconds. ` : ""
+    return { name, state: "broken", text: looked + FAILED[last.reason].replace("{key}", hotkey.key) }
+}
+
+/**
+ * Check the prices.
+ *
+ * @param status What the sidecar said.
+ * @returns The step.
+ */
+function checkPrices({ problems, prices }: StatusEvent): Step {
+    const name = "Prices"
+    const problem = problems.find((each) => CALM.includes(each))
+    if (problem) {
+        return prices.have ? { name, state: "waiting", text: `${describePrices(prices)}. ${PROBLEMS[problem]}` } : { name, state: "broken", text: NO_PRICES }
+    }
+    if (prices.left) {
+        return {
+            name,
+            state: "waiting",
+            text: `Updating, ${prices.left} of ${prices.total} items to go. ${prices.have < prices.total ? "Items without a price say so." : "The old prices show until then."}`,
+        }
+    }
+    const count = prices.have < prices.total ? `${prices.have} of ${prices.total}` : `All ${prices.total}`
+    return { name, state: "works", text: `${count} tradable relic rewards have a price. ${describePrices(prices)}.` }
+}
+
+/**
+ * Check the step that puts the prices on the game.
+ *
+ * @param status What the sidecar said.
+ * @returns The step.
+ */
+function checkOverlay({ problems, reads }: StatusEvent): Step {
+    const name = "Overlay"
+    const last: Read | undefined = reads[0]
+    if (problems.includes("fullscreen")) {
+        return { name, state: "broken", text: PROBLEMS.fullscreen }
+    }
+    if (!last) {
+        return { name, state: "waiting", text: "No reward screen yet." }
+    }
+    if (last.reason) {
+        return { name, state: "waiting", text: "Not reached." }
+    }
+    if (last.shown_at !== null) {
+        return { name, state: "works", text: `Shown at ${describeTime(last.shown_at)}.` }
+    }
+    if (Date.now() / 1000 - last.at < SHOW_LIMIT_S) {
+        return { name, state: "waiting", text: "Showing the prices..." }
+    }
+    return { name, state: "broken", text: "The last prices were read, but they never showed on the game." }
+}
+
+/**
+ * Go through the five steps between a reward screen and its prices.
+ *
+ * @param health What is known.
+ * @returns The steps in order.
+ */
+export function findSteps({ link, status, hotkey }: Health): Step[] {
+    if (link === "up" && status && hotkey) {
+        return [checkGame(status), checkTrigger(status), checkReading(status, hotkey), checkPrices(status), checkOverlay(status)]
+    }
+    const dead = link === "silent"
+    const text = dead ? "Not known while the reader is stopped." : "Starting..."
+    return ["Warframe", "Reward screen", "Reading", "Prices", "Overlay"].map((name) => (dead && name === "Reading" ? { name, state: "broken", text: SILENT } : { name, state: "waiting", text }))
+}
+
+/**
+ * Write down the facts that help when the player asks somebody for help. No names, no chat and no lines from the game's log.
+ *
+ * @param version The app's version.
+ * @param health What is known.
+ * @returns Plain text.
+ */
+export function describeDetails(version: string, health: Health): string {
+    const { status } = health
+    const reads = status?.reads.map(describeRead) ?? []
+    return [
+        [`FissureLens ${version}`, status?.windows].filter(Boolean).join(", "),
+        ...findSteps(health).map(({ name, state, text }) => `${name}: ${state}. ${text}`),
+        ...(reads.length ? ["Last reads:", ...reads.map(({ time, result }) => `  ${time}  ${result}`)] : []),
+    ].join("\n")
 }

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { type Health, PROBLEMS, describeFailureOnGame, describePrices, findMessages } from "./health"
+import { type Health, PROBLEMS, describeFailureOnGame, describePrices, findMessages, findSteps } from "./health"
 import type { PriceState, Problem, Read, StatusEvent } from "./types"
 
 const HOTKEY = { key: "Ctrl+F8", works: true }
@@ -29,8 +29,20 @@ function healthWith(changes: Partial<StatusEvent> = {}): Health {
     return { link: "up", status: { ...STATUS, ...changes }, hotkey: HOTKEY }
 }
 
+/**
+ * Get the text of one step.
+ *
+ * @param name The step.
+ * @param changes The parts of the status that are different.
+ * @returns The step.
+ */
+function step(name: string, changes: Partial<StatusEvent> = {}) {
+    return findSteps(healthWith(changes)).find((each) => each.name === name)!
+}
+
 test("all is well", () => {
     expect(findMessages(healthWith())).toEqual([{ text: "Ready. Prices show by themselves when rewards appear. If they do not, press Ctrl+F8.", tone: "fine" }])
+    expect(findSteps(healthWith()).map(({ state }) => state)).toEqual(Array(5).fill("works"))
 })
 
 test.each(Object.keys(PROBLEMS) as Problem[])("the problem %s gets a sentence of its own", (problem) => {
@@ -55,11 +67,18 @@ test("fullscreen mode explains a black picture", () => {
 test("no prices at all is worse than old ones", () => {
     const changes: Partial<StatusEvent> = { problems: ["prices_offline"], prices: { ...PRICES, have: 0, oldest_s: null } }
     expect(findMessages(healthWith(changes))[0].tone).toBe("act")
+    expect([step("Prices", changes).state, step("Prices", { problems: ["prices_offline"] }).state]).toEqual(["broken", "waiting"])
 })
 
 test("a lost sidecar is told apart from one that starts", () => {
     expect(findMessages({ link: "silent", status: STATUS, hotkey: HOTKEY })[0].tone).toBe("act")
     expect(findMessages({ link: "starting", status: null, hotkey: HOTKEY })).toEqual([{ text: "Starting...", tone: "calm" }])
+    expect(findSteps({ link: "silent", status: STATUS, hotkey: HOTKEY }).filter(({ state }) => state === "broken")).toHaveLength(1)
+})
+
+test("the game's row never guesses the window mode", () => {
+    expect(step("Warframe").text).toMatch(/^1920 x 1080, Borderless, HUD scale 90%\./)
+    expect(step("Warframe", { window_mode: null }).text).toContain("window mode unknown")
 })
 
 test("the age of the prices is in words", () => {

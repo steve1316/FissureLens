@@ -215,10 +215,117 @@ html:has(.app):not(.taller) {
     border-top: 1px solid var(--line);
 }
 
+.app .say button {
+    flex: none;
+    padding: 2px 9px;
+    font-size: 12px;
+}
+
+.app .say svg {
+    margin-left: 6px;
+    vertical-align: 1px;
+}
+
+.app .say [aria-expanded="true"] {
+    border-color: var(--blue);
+    color: var(--blue);
+}
+
+.app .say [aria-expanded="true"] svg {
+    transform: rotate(180deg);
+}
+
 .app .say.calm {
     color: var(--dim);
 }
 
 .app .say.act {
     color: var(--amber);
+}
+
+.app .checks {
+    padding: 4px 10px 12px;
+    border-top: 1px solid var(--line);
+    font-size: 13px;
+}
+
+.app .checks p {
+    margin: 0;
+}
+
+.app .checks ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.app .checks li {
+    display: grid;
+    grid-template-columns: 18px 92px 1fr;
+    gap: 8px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line);
+}
+
+.app .mark {
+    width: 18px;
+    height: 18px;
+    background: var(--edge);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 18px;
+    text-align: center;
+}
+
+.app .works .mark {
+    background: #1f5a35;
+    color: #b9f5c8;
+}
+
+.app .broken .mark {
+    background: var(--amber);
+    color: #2b1d00;
+}
+
+.app .broken p,
+.app .checks tr.failed td {
+    color: var(--amber);
+}
+
+.app .waiting p,
+.app .waiting b,
+.app .checks td:first-child {
+    color: var(--dim);
+}
+
+.app .checks h2 {
+    margin: 12px 0 4px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.app .checks table {
+    border-collapse: collapse;
+}
+
+.app .checks td {
+    padding: 2px 16px 2px 0;
+}
+
+.app .copy {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 12px;
+}
+
+.app .checks pre {
+    margin: 8px 0 0;
+    padding: 8px 10px;
+    background: #0b0c0f;
+    border: 1px solid var(--line);
+    font:
+        12px/1.5 Consolas,
+        monospace;
+    white-space: pre-wrap;
 }
