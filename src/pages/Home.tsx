@@ -19,6 +19,8 @@ const PROBLEMS: Record<Problem, string> = {
     stream_silent: "The game's log stream did not report the last reward screen, so prices can come late. Press {key} on the reward screen.",
     fullscreen: "Warframe runs in fullscreen mode, which hides the overlay. Switch to Borderless in the game's display settings.",
     language: "FissureLens can only read English so far. Set the game's language to English in its launcher.",
+    prices_offline: "No connection to warframe.market. FissureLens keeps using the saved prices and tries again by itself.",
+    prices_limited: "warframe.market is busy, so the price update takes a break. It goes on by itself.",
     prices_failed: "The last price update stopped early. FissureLens keeps using the saved prices and tries again by itself.",
 }
 

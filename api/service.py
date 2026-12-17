@@ -463,8 +463,8 @@ class Service:
             "stream_silent": self._stream_silent,
             "fullscreen": "FULLSCREEN" in (self._window_mode() or ""),
             "language": self._language not in (None, "en"),
-            "prices_failed": self._prices.failed,
         }
+        found = [code for code, present in problems.items() if present]
         return {
             "type": "status",
             "game": self._game is not None,
@@ -477,6 +477,6 @@ class Service:
                 "left": self._prices.left,
                 "oldest_s": round(time.time() - min(price.fetched_at for price in prices)) if prices else None,
             },
-            "problems": [code for code, present in problems.items() if present],
+            "problems": found + [self._prices.problem] * bool(self._prices.problem),
             "last_read": self._last_read,
         }

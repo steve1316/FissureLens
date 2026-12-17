@@ -148,7 +148,7 @@ def test_build_stops_at_the_limit_then_resumes(market: Market, code: int, header
         wait: How long the build should tell us to wait.
     """
     result, _ = market.build(lambda name: httpx.Response(code, headers=headers) if name == "d" else good(name))
-    assert (result.saved, result.left, result.retry_after_s) == (3, 2, wait)
+    assert (result.saved, result.left, result.problem, result.retry_after_s) == (3, 2, "prices_limited", wait)
     assert market.asked == ["a", "b", "c", "d"]
 
     market.asked.clear()
@@ -168,7 +168,7 @@ def test_build_keeps_old_price_on_bad_reply(market: Market, bad: httpx.Response)
     market.time += 9 * HOUR
     market.asked.clear()
     result, book = market.build(lambda name: bad)
-    assert (result.saved, len(market.asked)) == (0, 3)
+    assert (result.saved, result.problem, len(market.asked)) == (0, "prices_failed", 3)
     assert book.get("a") == Price(SOLD, 10, 5, NOW)
 
 
@@ -232,3 +232,21 @@ def test_item_without_sales_is_not_asked_again(market: Market) -> None:
     market.time += 8 * HOUR
     market.build(good)
     assert "a" in market.asked
+
+
+def test_lost_connection_is_named(market: Market) -> None:
+    """The player hears that the internet is gone, and not just that something failed.
+
+    Args:
+        market: The made-up server.
+    """
+
+    def fail(_: str) -> httpx.Response:
+        """Be out of reach.
+
+        Raises:
+            ConnectError: Always.
+        """
+        raise httpx.ConnectError("no internet")
+
+    assert market.build(fail)[0].problem == "prices_offline"

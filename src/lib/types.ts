@@ -6,7 +6,7 @@ import type { BestRule } from "../overlay/look"
 export type Note = "unsure" | "not_tradable" | "no_price" | "asking" | "few_sales"
 
 /** Something that keeps the app from working at its best. */
-export type Problem = "reader_broken" | "stream_taken" | "stream_silent" | "fullscreen" | "language" | "prices_failed"
+export type Problem = "reader_broken" | "stream_taken" | "stream_silent" | "fullscreen" | "language" | "prices_offline" | "prices_limited" | "prices_failed"
 
 /** Where the game draws, in physical screen pixels. */
 export interface GameArea {
