@@ -3,6 +3,7 @@
 import { getVersion } from "@tauri-apps/api/app"
 import { invoke } from "@tauri-apps/api/core"
 import { useEffect, useEffectEvent, useState } from "react"
+import { type BestRule, type Look, makeDocument } from "../overlay/look"
 import type { Health } from "./health"
 import type { ApiEvent, StatusEvent } from "./types"
 
@@ -28,6 +29,14 @@ export interface Hotkey {
     key: string
     /** Whether it is ours. It is not when another program uses it. */
     works: boolean
+}
+
+/** Everything that the player can change. */
+export interface AppSettings {
+    /** What makes a reward the best one. */
+    bestRule: BestRule
+    /** How the prices look. */
+    look: Look
 }
 
 /** Asked once, because both stay the same for the whole run. */
@@ -73,6 +82,16 @@ export async function postRefresh(): Promise<void> {
  */
 export async function postShown(screen: number): Promise<void> {
     await post("/shown", { screen })
+}
+
+/**
+ * Save what the player chose. The sidecar then tells every window.
+ *
+ * @param settings All settings.
+ * @returns Whether they are saved.
+ */
+export async function postSettings({ bestRule, look }: AppSettings): Promise<boolean> {
+    return (await post("/settings", { best_rule: bestRule, overlay: makeDocument(look) })) !== null
 }
 
 /**
