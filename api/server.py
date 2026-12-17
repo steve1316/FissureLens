@@ -17,6 +17,7 @@ from fastapi import HTTPException
 from fastapi import WebSocket
 from fastapi import WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from pydantic import Field
 
@@ -191,6 +192,27 @@ def create_app(service: Service, hub: Hub, token: str) -> FastAPI:
             Whether the prices are on the game.
         """
         return service.show_sample(body.count)
+
+    @app.get("/pictures/{name}")
+    def picture(name: str, token: str = "") -> FileResponse:
+        """Send one of the preview's pictures. The token is in the address, because an `<img>` cannot set headers.
+
+        Args:
+            name: Which picture.
+            token: What the caller sent.
+
+        Returns:
+            The picture.
+
+        Raises:
+            HTTPException: If the token is wrong, or there is no such picture.
+        """
+        if not is_allowed(token):
+            raise HTTPException(401)
+        path = service.find_picture(name)
+        if not path:
+            raise HTTPException(404)
+        return FileResponse(path)
 
     @app.websocket("/ws")
     async def events(socket: WebSocket, token: str = "") -> None:

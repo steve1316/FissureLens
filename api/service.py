@@ -35,6 +35,7 @@ from api.layout.fit import Window
 from api.layout.fit import base_scale
 from api.layout.fit import strip_area
 from api.ocr.engine import OcrEngine
+from api.pictures import find_picture
 from api.pipeline import read_rewards
 from api.prices.book import PriceBook
 from api.prices.worker import PriceWorker
@@ -216,6 +217,17 @@ class Service:
                 return False
             self._send({"type": "sample", "count": count, "window": make_area(game), "scale": self._expected_scale(game)})
             return True
+
+    def find_picture(self, name: str) -> Path | None:
+        """Find one of the preview's pictures.
+
+        Args:
+            name: Its name, as the page sent it.
+
+        Returns:
+            The file, or `None` when it is unknown or not downloaded yet.
+        """
+        return find_picture(self._prices.pictures, name)
 
     def snapshot(self) -> list[dict]:
         """Get the events that bring a new window up to date.

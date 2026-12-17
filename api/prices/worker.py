@@ -14,6 +14,7 @@ from pathlib import Path
 from api.catalog.catalog import Item
 from api.catalog.catalog import refresh_catalog
 from api.client import create_client
+from api.pictures import fetch_pictures
 from api.prices.book import SOLD
 from api.prices.book import PriceBook
 from api.prices.build import MAX_ERRORS_IN_A_ROW
@@ -25,6 +26,7 @@ from api.store.db import DB_NAME
 from api.store.db import open_db
 
 CACHE_FOLDER = "cache"
+PICTURES_FOLDER = "pictures"
 # How often to look for prices that have become old. Only those are requested.
 CHECK_S = 3600
 # A price younger than this is not downloaded again, even when the player asks. The market's own numbers hardly change in that time.
@@ -49,6 +51,8 @@ class PriceWorker:
         self.left = 0
         # Why the last round ended early, such as `prices_offline`, or `None` when it did not.
         self.problem: str | None = None
+        # Where the preview's pictures are.
+        self.pictures = data_dir / CACHE_FOLDER / PICTURES_FOLDER
         # Whether a round is running.
         self._running = True
         # Prices from before this time are old, because the player asked for new ones. It stays until a round gets through all of them.
@@ -115,6 +119,8 @@ class PriceWorker:
             items = refresh_catalog(self._data_dir / CACHE_FOLDER, client, time.time())
             self._on_items(items)
             asking = refresh_asking(client, db, self._book, items, time.time(), self._since)
+            # They come after the first prices, because only the preview needs them.
+            fetch_pictures(self.pictures, client)
             queue = sold_queue(self._book, items, time.time(), self._since)
             self.left = len(queue)
             result = build_sold(client, db, self._book, queue, time.time, self._count_down)

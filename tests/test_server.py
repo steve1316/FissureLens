@@ -1,5 +1,6 @@
 """Check that only our own windows can use the local server."""
 
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -53,3 +54,16 @@ def test_wrong_values_are_refused(path: str, body: dict) -> None:
     """
     client = TestClient(create_app(SimpleNamespace(), Hub(), TOKEN))
     assert client.post(path, headers={"Authorization": f"Bearer {TOKEN}"}, json=body).status_code == 422
+
+
+def test_pictures_need_the_token(tmp_path: Path) -> None:
+    """A picture is sent only with the token, and an unknown one is not found.
+
+    Args:
+        tmp_path: A new folder from pytest.
+    """
+    file = tmp_path / "barrel.png"
+    file.write_bytes(b"picture")
+    client = TestClient(create_app(SimpleNamespace(find_picture={"barrel": file}.get), Hub(), TOKEN))
+    assert [client.get(f"/pictures/{address}").status_code for address in ("barrel", "barrel?token=wrong", f"other?token={TOKEN}")] == [401, 401, 404]
+    assert client.get(f"/pictures/barrel?token={TOKEN}").content == b"picture"

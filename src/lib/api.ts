@@ -87,6 +87,17 @@ export async function postSample(count: number): Promise<boolean> {
 }
 
 /**
+ * Get the address of one of the preview's pictures.
+ *
+ * @param name Its name in `api/pictures.py`.
+ * @returns The address for an `<img>`.
+ */
+export async function getPictureUrl(name: string): Promise<string> {
+    const { port, token } = await getApi()
+    return `http://127.0.0.1:${port}/pictures/${name}?token=${token}`
+}
+
+/**
  * Listen to the sidecar for as long as the component lives, and connect again after every drop.
  *
  * @param onEvent Called for every event.
