@@ -72,7 +72,7 @@ export interface StatusEvent {
     type: "status"
     /** Whether the game's window was found. */
     game: boolean
-    /** The game's window mode, or null when its config does not say. */
+    /** The game's window mode, or null when neither its window nor its config says for sure. */
     window_mode: string | null
     /** The game's HUD scale, where 1 is 100%. */
     hud_scale: number

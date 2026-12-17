@@ -288,6 +288,14 @@ class Service:
         self._config = read_config()
         self._language = read_language()
 
+    def _window_mode(self) -> str | None:
+        """Get the game's window mode. A title bar proves that it is windowed, and the config can be silent or old.
+
+        Returns:
+            Such as `MODE_BORDERLESS`, or `None` when nothing says for sure.
+        """
+        return "MODE_WINDOWED" if self._game and self._game.framed else self._config.window_mode
+
     def _status(self) -> dict:
         """Describe how things are. Call it with the lock held.
 
@@ -299,14 +307,14 @@ class Service:
         problems = {
             "stream_taken": not self._stream.owned,
             "stream_silent": self._stream_silent,
-            "fullscreen": "FULLSCREEN" in (self._config.window_mode or ""),
+            "fullscreen": "FULLSCREEN" in (self._window_mode() or ""),
             "language": self._language not in (None, "en"),
             "prices_failed": self._prices.failed,
         }
         return {
             "type": "status",
             "game": self._game is not None,
-            "window_mode": self._config.window_mode,
+            "window_mode": self._window_mode(),
             "hud_scale": self._config.hud_scale,
             "trigger": STREAM if working else LOG if LOG_FILE.exists() else "none",
             "prices": {

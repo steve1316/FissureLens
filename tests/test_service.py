@@ -14,6 +14,7 @@ from api.capture.window import GameWindow
 from api.catalog.catalog import Item
 from api.catalog.catalog import load_bundled
 from api.client import create_client
+from api.layout.config import GameConfig
 from api.layout.fit import Layout
 from api.pipeline import Reading
 from api.pipeline import Reward
@@ -25,6 +26,7 @@ from api.trigger.lines import Signal
 
 # How long to wait for another thread before calling the test failed.
 LIMIT_S = 5
+GAME = GameWindow(1, 0, 0, 1920, 1080)
 
 
 @pytest.fixture
@@ -87,7 +89,7 @@ def test_new_read_cancels_old(service: Service, events: Queue[dict], monkeypatch
         return Reading(Layout(1, 1), [Reward(0, Item(name, name, name, 0, False), 100, None)])
 
     monkeypatch.setattr(api.service, "OcrEngine", lambda: SimpleNamespace(warm_up=lambda: None))
-    monkeypatch.setattr(api.service, "find_game", lambda _: GameWindow(1, 0, 0, 1920, 1080))
+    monkeypatch.setattr(api.service, "find_game", lambda _: GAME)
     monkeypatch.setattr(api.service, "grab_strip", lambda _: None)
     monkeypatch.setattr(api.service, "read_rewards", read)
     threading.Thread(target=service._read_jobs, daemon=True).start()
@@ -157,3 +159,26 @@ def test_no_request_while_open(service: Service, monkeypatch: pytest.MonkeyPatch
     service._prices._refresh()
     assert len(waits) >= 3
     assert open_during and not any(open_during)
+
+
+@pytest.mark.parametrize(
+    ("framed", "saved", "expected", "fullscreen"),
+    [
+        (True, "MODE_FULLSCREEN", "MODE_WINDOWED", False),
+        (False, "MODE_FULLSCREEN", "MODE_FULLSCREEN", True),
+        (False, None, None, False),
+    ],
+)
+def test_window_mode_is_never_guessed(service: Service, framed: bool, saved: str | None, expected: str | None, fullscreen: bool) -> None:
+    """A title bar proves a windowed game. Without one only the game's file counts, and it can be silent.
+
+    Args:
+        service: The service.
+        framed: Whether the game has a title bar.
+        saved: The mode in the game's file.
+        expected: The mode to report.
+        fullscreen: Whether the player is warned about fullscreen mode.
+    """
+    service._game, service._config = GAME._replace(framed=framed), GameConfig(1.0, saved)
+    status = service.snapshot()[0]
+    assert (status["window_mode"], "fullscreen" in status["problems"]) == (expected, fullscreen)
