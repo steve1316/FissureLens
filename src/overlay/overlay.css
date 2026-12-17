@@ -178,16 +178,16 @@
     transform: translateX(-50%);
 }
 
+/* Where the prices would be. The text stays readable in a small window, so the box grows with it. */
 .overlay .failed {
-    position: absolute;
-    padding: calc(var(--unit) * 6) calc(var(--unit) * 16);
-    background: rgba(8, 13, 21, 0.88);
-    font-size: calc(var(--unit) * 19);
-    transform: translateX(-50%);
-}
-
-.overlay .failed {
-    top: calc(50% - var(--unit) * 280);
+    top: calc(50% - var(--unit) * var(--above));
     left: 50%;
-    font-size: calc(var(--unit) * 24);
+    box-sizing: border-box;
+    min-width: calc(var(--unit) * var(--wide));
+    max-width: 100%;
+    background: rgba(8, 13, 21, 0.94);
+    color: #ffc861;
+    font-size: max(13px, calc(var(--unit) * 20));
+    font-weight: 600;
+    text-align: center;
 }

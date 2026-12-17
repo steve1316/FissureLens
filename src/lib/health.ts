@@ -54,6 +54,15 @@ const FAILED: Record<ReadReason, string> = {
     no_reader: PROBLEMS.reader_broken,
     error: "The last reward screen was not read, because FissureLens had an error. Press {key} while it is open to try again.",
 }
+/** The same in a few words, for the game. A second sentence about the hotkey follows unless the first one already says what to do. */
+const FAILED_ON_GAME: Record<ReadReason, string> = {
+    no_rewards: "No item names found.",
+    black: "Windows gave a black picture of the game.",
+    hidden: "Another window covers the item names.",
+    no_game: "Warframe was not found.",
+    no_reader: "The text reader did not start. Open FissureLens again.",
+    error: "The screen could not be read.",
+}
 
 /**
  * Put a time of day into words.
@@ -103,6 +112,18 @@ export function describeLastRead(read: Read | undefined): string {
         return "None yet"
     }
     return `${read.reason ? "Failed" : `${countOf(read.count, "reward")} in ${read.total_ms} ms`}, ${describeTime(read.at)}`
+}
+
+/**
+ * Say on the game why there are no prices.
+ *
+ * @param reason Why the read failed.
+ * @param hotkey The key that reads the screen.
+ * @returns One line.
+ */
+export function describeFailureOnGame(reason: ReadReason, hotkey: Hotkey | null): string {
+    const retry = hotkey?.works && reason !== "no_reader" ? ` Press ${hotkey.key} to try again.` : ""
+    return FAILED_ON_GAME[reason] + retry
 }
 
 /**

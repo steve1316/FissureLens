@@ -349,7 +349,7 @@ class Service:
         )
         if not outcome.reading:
             return self._fail(job, outcome.reason, game), outcome
-        return make_read_event(job.screen, job.source == HOTKEY, outcome.reading, None, game, self._settings.best_rule), outcome
+        return make_read_event(job.screen, outcome.reading, None, game, None, self._settings.best_rule), outcome
 
     def _fail(self, job: Job, reason: str | None, game: GameWindow | None) -> dict:
         """Describe a read that found nothing.
@@ -362,7 +362,7 @@ class Service:
         Returns:
             The `read_failed` event.
         """
-        return make_read_event(job.screen, job.source == HOTKEY, None, reason, game, self._settings.best_rule)
+        return make_read_event(job.screen, None, reason, game, self._expected_scale(game) if game else None, self._settings.best_rule)
 
     def _is_hidden(self, game: GameWindow) -> bool:
         """Check whether something lies over the middle cards' names.

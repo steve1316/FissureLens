@@ -10,7 +10,6 @@ from typing import NamedTuple
 from api.capture.window import GameWindow
 from api.catalog.catalog import NOT_TRADABLE
 from api.layout.fit import Window
-from api.layout.fit import base_scale
 from api.layout.fit import card_box
 from api.pipeline import Reading
 from api.pipeline import Reward
@@ -111,25 +110,23 @@ def make_area(game: GameWindow | None) -> dict | None:
     return {"left": game.left, "top": game.top, "width": game.width, "height": game.height} if game else None
 
 
-def make_read_event(screen: int, from_hotkey: bool, reading: Reading | None, reason: str | None, game: GameWindow | None, rule: str) -> dict:
+def make_read_event(screen: int, reading: Reading | None, reason: str | None, game: GameWindow | None, scale: float | None, rule: str) -> dict:
     """Describe how a read ended.
 
     Args:
         screen: The screen's number.
-        from_hotkey: Whether the player asked for the read, and so expects an answer.
         reading: The layout and the rewards, or `None` when the read failed.
         reason: Why it failed, if it did.
         game: The game's window, or `None` when it was not found.
+        scale: Physical pixels per unit according to the game's settings. A reading knows better.
         rule: What makes a reward the best one: `platinum` or `ducats`.
 
     Returns:
         A `rewards_read` or `read_failed` event.
     """
     place = make_area(game)
-    window = Window(game.width, game.height) if game else None
     if not reading:
-        scale = base_scale(window) if window else None
-        return {"type": "read_failed", "screen": screen, "from_hotkey": from_hotkey, "reason": reason, "window": place, "scale": scale}
+        return {"type": "read_failed", "screen": screen, "reason": reason, "window": place, "scale": scale}
     oldest = min((reward.price.fetched_at for reward in reading.rewards if reward.price), default=None)
     return {
         "type": "rewards_read",
@@ -137,5 +134,5 @@ def make_read_event(screen: int, from_hotkey: bool, reading: Reading | None, rea
         "window": place,
         "scale": reading.layout.scale,
         "price_age_s": None if oldest is None else round(time.time() - oldest),
-        "cards": [card._asdict() for card in make_cards(reading, window, rule)],
+        "cards": [card._asdict() for card in make_cards(reading, Window(game.width, game.height), rule)],
     }

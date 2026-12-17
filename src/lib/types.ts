@@ -137,13 +137,11 @@ export interface ReadFailedEvent {
     type: "read_failed"
     /** The screen's number. */
     screen: number
-    /** Whether the player asked for the read, and so expects an answer. */
-    from_hotkey: boolean
     /** Why. */
     reason: ReadReason
     /** Where the game is, or null when it was not found. */
     window: GameArea | null
-    /** Physical pixels per unit at 100% HUD, or null when the game was not found. */
+    /** Physical pixels per unit, or null when the game was not found. */
     scale: number | null
 }
 

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { type Health, PROBLEMS, describePrices, findMessages } from "./health"
+import { type Health, PROBLEMS, describeFailureOnGame, describePrices, findMessages } from "./health"
 import type { PriceState, Problem, Read, StatusEvent } from "./types"
 
 const HOTKEY = { key: "Ctrl+F8", works: true }
@@ -65,4 +65,10 @@ test("a lost sidecar is told apart from one that starts", () => {
 test("the age of the prices is in words", () => {
     expect([30, 120, 3600, 7.9 * 3600].map((oldest_s) => describePrices({ ...PRICES, oldest_s }))).toEqual(["Up to 1 minute old", "Up to 2 minutes old", "Up to 1 hour old", "Up to 7 hours old"])
     expect(describePrices({ ...PRICES, have: 20, left: 594 })).toBe("20 of 614 items so far")
+})
+
+test("the game only names the hotkey when that helps", () => {
+    expect(describeFailureOnGame("black", HOTKEY)).toContain("Press Ctrl+F8")
+    expect(describeFailureOnGame("black", { ...HOTKEY, works: false })).not.toContain("Press")
+    expect(describeFailureOnGame("no_reader", HOTKEY)).not.toContain("Press")
 })
