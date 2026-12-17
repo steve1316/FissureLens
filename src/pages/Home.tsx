@@ -14,6 +14,7 @@ interface Hotkey {
 
 /** What each problem means and what to do about it. The player sees the hotkey's name in place of `{key}`. */
 const PROBLEMS: Record<Problem, string> = {
+    reader_broken: "The text reader did not start, so no rewards can be read. Quit FissureLens from the tray and open it again.",
     stream_taken: "Another program is using the game's log stream. Close WFInfo or DebugView, or press {key} on the reward screen.",
     stream_silent: "The game's log stream did not report the last reward screen, so prices can come late. Press {key} on the reward screen.",
     fullscreen: "Warframe runs in fullscreen mode, which hides the overlay. Switch to Borderless in the game's display settings.",
@@ -34,6 +35,7 @@ const REASONS: Record<string, string> = {
     black: "Windows gave a black picture of the game",
     hidden: "Another window covered the item names",
     no_game: "Warframe was not found",
+    no_reader: "The text reader did not start",
     error: "The screen could not be read",
 }
 

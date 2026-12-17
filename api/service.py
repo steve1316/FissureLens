@@ -119,6 +119,8 @@ class Service:
         # Where the game was when the windows were last told. `None` while it is minimized.
         self._shown_area: dict | None = None
         self._last_read: dict | None = None
+        # Whether the OCR models could not be loaded.
+        self._reader_broken = False
         # How many lines of each kind the stream has given us that the log file has not. The file repeats each one later.
         self._ahead: Counter[Signal] = Counter()
         # Whether the log file had rewards that the stream never sent, although it is ours.
@@ -253,14 +255,23 @@ class Service:
         self._job_ready.notify()
 
     def _read_jobs(self) -> None:
-        """Load the OCR models, then read whatever is asked for."""
-        engine = OcrEngine()
-        engine.warm_up()
+        """Load the OCR models, then read whatever is asked for. This thread never ends, or the player would wait for prices without a word."""
+        engine = None
+        try:
+            engine = OcrEngine()
+            engine.warm_up()
+        except Exception:
+            log.exception("The OCR models did not load")
+            self._reader_broken = True
         while True:
             with self._job_ready:
                 self._job_ready.wait_for(lambda: self._job)
                 job = self._job
-            event = self._read(engine, job)
+            try:
+                event = self._read(engine, job)
+            except Exception:
+                log.exception("Screen %d: the read broke", job.screen)
+                event = self._fail(job, "error", self._game)
             with self._lock:
                 # The screen closed, or a newer read took over.
                 if self._job is not job:
@@ -272,34 +283,32 @@ class Service:
                 self._send(event)
                 self._send(self._status())
 
-    def _read(self, engine: OcrEngine, job: Job) -> dict:
+    def _read(self, engine: OcrEngine | None, job: Job) -> dict:
         """Read one screen. It uses nothing but memory and the screen.
 
         Args:
-            engine: The loaded OCR models.
+            engine: The loaded OCR models, or `None` when they did not load.
             job: What to read.
 
         Returns:
             The event for the overlay.
         """
         game = self._find_game()
-        outcome, waited_ms = Outcome(None, "no_game", 0, 0), (time.monotonic() - job.asked_at) * 1000
-        if game:
+        waited_ms = (time.monotonic() - job.asked_at) * 1000
+        if not engine or not game:
+            outcome = Outcome(None, "no_game" if engine else "no_reader", 0, 0)
+        else:
             window, hud_scale, matcher = Window(game.width, game.height), self._hud_scale(), self._matcher
-            try:
-                outcome = read_until_stable(
-                    lambda: grab_strip(game),
-                    lambda strip: read_rewards(strip, window, hud_scale, engine, matcher, self._book),
-                    lambda: self._job is not job,
-                    SIGNAL_LIMIT_S if job.source in (STREAM, LOG) else HOTKEY_LIMIT_S,
-                    time.monotonic,
-                    time.sleep,
-                )
-                if outcome.reason in ("no_rewards", "black") and self._is_hidden(game):
-                    outcome = outcome._replace(reason="hidden")
-            except Exception:
-                log.exception("Screen %d: the read broke", job.screen)
-                outcome = Outcome(None, "error", 0, 0)
+            outcome = read_until_stable(
+                lambda: grab_strip(game),
+                lambda strip: read_rewards(strip, window, hud_scale, engine, matcher, self._book),
+                lambda: self._job is not job,
+                SIGNAL_LIMIT_S if job.source in (STREAM, LOG) else HOTKEY_LIMIT_S,
+                time.monotonic,
+                time.sleep,
+            )
+            if outcome.reason in ("no_rewards", "black") and self._is_hidden(game):
+                outcome = outcome._replace(reason="hidden")
             if outcome.reading:
                 self._measured = MeasuredHud(round(outcome.reading.layout.scale / base_scale(window), 2), time.time())
         rewards = outcome.reading.rewards if outcome.reading else []
@@ -314,7 +323,22 @@ class Service:
             (time.monotonic() - job.asked_at) * 1000,
             outcome.reason,
         )
-        return make_read_event(job.screen, job.source == HOTKEY, outcome.reading, outcome.reason, game, self._settings.best_rule)
+        if not outcome.reading:
+            return self._fail(job, outcome.reason, game)
+        return make_read_event(job.screen, job.source == HOTKEY, outcome.reading, None, game, self._settings.best_rule)
+
+    def _fail(self, job: Job, reason: str | None, game: GameWindow | None) -> dict:
+        """Describe a read that found nothing.
+
+        Args:
+            job: What was asked for.
+            reason: Why it failed.
+            game: The game's window, or `None` when it was not found.
+
+        Returns:
+            The `read_failed` event.
+        """
+        return make_read_event(job.screen, job.source == HOTKEY, None, reason, game, self._settings.best_rule)
 
     def _is_hidden(self, game: GameWindow) -> bool:
         """Check whether something lies over the middle cards' names.
@@ -330,18 +354,21 @@ class Service:
         return is_hidden(game, [(round(middle_x + side * apart), round(middle_y)) for side in (-1, 0, 1)])
 
     def _run_clock(self) -> None:
-        """Look after everything that depends on time: forgotten screens, the game's window and the status."""
+        """Look after everything that depends on time. This thread never ends, or a forgotten screen would stay open."""
         next_status = 0.0
         while True:
             now = time.monotonic()
-            with self._lock:
-                self._act(self._screen.tick(now), now)
-            self._follow_game(now)
-            if now >= next_status:
-                next_status = now + STATUS_S
-                self._look_at_game()
+            try:
                 with self._lock:
-                    self._send(self._status())
+                    self._act(self._screen.tick(now), now)
+                self._follow_game(now)
+                if now >= next_status:
+                    next_status = now + STATUS_S
+                    self._look_at_game()
+                    with self._lock:
+                        self._send(self._status())
+            except Exception:
+                log.exception("The clock tripped")
             time.sleep(TICK_S)
 
     def _follow_game(self, now: float) -> None:
@@ -431,6 +458,7 @@ class Service:
         prices = [price for name in self._names if (price := self._book.get(name))]
         working = self._stream.owned and not self._stream_silent
         problems = {
+            "reader_broken": self._reader_broken,
             "stream_taken": not self._stream.owned,
             "stream_silent": self._stream_silent,
             "fullscreen": "FULLSCREEN" in (self._window_mode() or ""),
