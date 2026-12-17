@@ -86,7 +86,7 @@ export interface StatusEvent {
     last_read: LastRead | null
 }
 
-/** A reward screen is coming. */
+/** A reward screen is coming, or the game's window changed. Either way, what is on the game has to go. */
 export interface ScreenOpenedEvent {
     /** Tells the events apart. */
     type: "screen_opened"

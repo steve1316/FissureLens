@@ -14,12 +14,14 @@ from api.capture.window import GameWindow
 from api.catalog.catalog import Item
 from api.catalog.catalog import load_bundled
 from api.client import create_client
+from api.events import make_area
 from api.layout.config import GameConfig
 from api.layout.fit import Layout
 from api.pipeline import Reading
 from api.pipeline import Reward
 from api.prices.book import PriceBook
 from api.service import LOG
+from api.service import RESIZE
 from api.service import STREAM
 from api.service import MeasuredHud
 from api.service import Service
@@ -160,6 +162,42 @@ def test_no_request_while_open(service: Service, monkeypatch: pytest.MonkeyPatch
     service._prices._refresh()
     assert len(waits) >= 3
     assert open_during and not any(open_during)
+
+
+def test_prices_follow_the_window(service: Service, events: Queue[dict], monkeypatch: pytest.MonkeyPatch) -> None:
+    """Prices move along with the game. A new size takes them away and reads again, and a minimized game only takes them away.
+
+    Args:
+        service: The service.
+        events: The sent events.
+        monkeypatch: Replaces the game.
+    """
+    service._on_signal(STREAM, Signal.OPEN)
+    events.get_nowait()
+    service._shown = {"type": "rewards_read", "window": make_area(GAME)}
+    service._shown_area = make_area(GAME)
+    game = GAME
+
+    def follow(now_at: GameWindow | None) -> list[str]:
+        """Change the game's window and let the service notice.
+
+        Args:
+            now_at: The new window, or `None` when it is minimized.
+
+        Returns:
+            The types of the events that were sent.
+        """
+        nonlocal game
+        game = now_at
+        service._follow_game(0)
+        return [events.get_nowait()["type"] for _ in range(events.qsize())]
+
+    monkeypatch.setattr(api.service, "find_game", lambda _: game)
+    assert follow(GAME) == []
+    assert follow(GAME._replace(left=50)) == ["rewards_read"]
+    assert service._shown["window"]["left"] == 50
+    assert (follow(None), service._job) == (["screen_opened"], None)
+    assert (follow(GAME._replace(width=1280, height=720)), service._job.source) == (["screen_opened"], RESIZE)
 
 
 @pytest.mark.parametrize(
