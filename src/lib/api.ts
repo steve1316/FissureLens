@@ -2,10 +2,16 @@
 
 import { invoke } from "@tauri-apps/api/core"
 import { useEffect, useEffectEvent, useState } from "react"
-import type { ApiEvent } from "./types"
+import type { Health } from "./health"
+import type { ApiEvent, StatusEvent } from "./types"
 
 /** How long to wait before connecting again. The sidecar needs a few seconds to start. */
 const RETRY_MS = 1000
+/** After this many tries in a row, the sidecar is not just starting. */
+const PATIENT_TRIES = 40
+
+/** The connection to the sidecar: up, not there yet, or not answering. */
+export type Link = "up" | "starting" | "silent"
 
 /** Where the sidecar listens. */
 interface Api {
@@ -13,6 +19,14 @@ interface Api {
     port: number
     /** The secret that it expects from us. */
     token: string
+}
+
+/** The key that reads the screen. */
+export interface Hotkey {
+    /** Its name, such as `Ctrl+F8`. */
+    key: string
+    /** Whether it is ours. It is not when another program uses it. */
+    works: boolean
 }
 
 /** Asked once, because both stay the same for the whole run. */
@@ -39,35 +53,35 @@ async function post(path: string, body?: object): Promise<void> {
     await fetch(`http://127.0.0.1:${port}${path}`, { method: "POST", headers, body: body && JSON.stringify(body) }).catch(() => undefined)
 }
 
-/**
- * Ask for the reward screen to be read now.
- *
- * @returns When the sidecar has the request.
- */
-export const postRead = (): Promise<void> => post("/read")
+/** Ask for the reward screen to be read now. */
+export async function postRead(): Promise<void> {
+    await post("/read")
+}
 
 /**
  * Report that prices are visible, so the log can tell how long the player waited.
  *
  * @param screen The screen's number.
- * @returns When the sidecar has the report.
  */
-export const postShown = (screen: number): Promise<void> => post("/shown", { screen })
+export async function postShown(screen: number): Promise<void> {
+    await post("/shown", { screen })
+}
 
 /**
  * Listen to the sidecar for as long as the component lives, and connect again after every drop.
  *
  * @param onEvent Called for every event.
- * @returns Whether there is a connection right now.
+ * @returns How the connection is right now.
  */
-export function useEvents(onEvent: (event: ApiEvent) => void): boolean {
-    const [connected, setConnected] = useState(false)
+export function useEvents(onEvent: (event: ApiEvent) => void): Link {
+    const [link, setLink] = useState<Link>("starting")
     const handle = useEffectEvent(onEvent)
 
     useEffect(() => {
         let socket: WebSocket | undefined
         let timer: number | undefined
         let stopped = false
+        let tries = 0
 
         /** Open the WebSocket, and plan the next try for when it closes. */
         async function connect(): Promise<void> {
@@ -76,11 +90,15 @@ export function useEvents(onEvent: (event: ApiEvent) => void): boolean {
                 return
             }
             socket = new WebSocket(`ws://127.0.0.1:${port}/ws?token=${token}`)
-            socket.onopen = () => setConnected(true)
+            socket.onopen = () => {
+                tries = 0
+                setLink("up")
+            }
             socket.onmessage = (message: MessageEvent<string>) => handle(JSON.parse(message.data) as ApiEvent)
             socket.onclose = () => {
-                setConnected(false)
                 if (!stopped) {
+                    tries += 1
+                    setLink(tries > PATIENT_TRIES ? "silent" : "starting")
                     timer = window.setTimeout(connect, RETRY_MS)
                 }
             }
@@ -94,5 +112,33 @@ export function useEvents(onEvent: (event: ApiEvent) => void): boolean {
         }
     }, [])
 
-    return connected
+    return link
+}
+
+/**
+ * Ask the shell for the key that reads the screen.
+ *
+ * @returns The key, or null before the answer is there.
+ */
+export function useHotkey(): Hotkey | null {
+    const [hotkey, setHotkey] = useState<Hotkey | null>(null)
+
+    useEffect(() => {
+        void invoke<Hotkey>("get_hotkey").then(setHotkey)
+    }, [])
+
+    return hotkey
+}
+
+/**
+ * Keep up with how things are.
+ *
+ * @returns What the messages are made from.
+ */
+export function useHealth(): Health {
+    const [status, setStatus] = useState<StatusEvent | null>(null)
+    const hotkey = useHotkey()
+    const link = useEvents((event) => event.type === "status" && setStatus(event))
+
+    return { link, status, hotkey }
 }

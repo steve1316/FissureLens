@@ -2,7 +2,7 @@
 import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
-import type { ApiEvent } from "../lib/types"
+import type { ApiEvent, RewardsReadEvent } from "../lib/types"
 import { OverlayWindow } from "./OverlayWindow"
 import { defaultLook, makeDocument } from "./look"
 
@@ -15,9 +15,10 @@ const overlay = vi.hoisted(() => ({
     listen: () => Promise.resolve(() => undefined),
 }))
 vi.mock("@tauri-apps/api/webviewWindow", () => ({ getCurrentWebviewWindow: () => overlay }))
-vi.mock("@tauri-apps/api/core", () => ({ invoke: () => Promise.resolve({ port: 1, token: "token" }) }))
+const ANSWERS: Record<string, unknown> = { get_api: { port: 1, token: "token" }, get_hotkey: { key: "Ctrl+F8", works: true } }
+vi.mock("@tauri-apps/api/core", () => ({ invoke: (command: string) => Promise.resolve(ANSWERS[command]) }))
 
-const PRICES: ApiEvent = {
+const PRICES: RewardsReadEvent = {
     type: "rewards_read",
     screen: 1,
     window: { left: -2560, top: 0, width: 2560, height: 1440 },
@@ -101,4 +102,9 @@ test("new settings change the prices that are on the game", async () => {
     expect(document.body.textContent).toContain("64 sold")
     await send({ type: "settings", best_rule: "platinum", overlay: { version: 1, look: "damaged" } })
     expect(document.querySelector(".stacked")).not.toBeNull()
+})
+
+test("a failed read says so on the game", async () => {
+    await send({ type: "read_failed", screen: 1, reason: "no_rewards", window: PRICES.window, scale: 1.33 })
+    expect(document.body.textContent).toBe("No item names found. Press Ctrl+F8 to try again.")
 })

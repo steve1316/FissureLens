@@ -15,6 +15,7 @@ from api.catalog.catalog import Item
 from api.catalog.catalog import refresh_catalog
 from api.client import create_client
 from api.prices.book import PriceBook
+from api.prices.build import MAX_ERRORS_IN_A_ROW
 from api.prices.build import RETRY_AFTER_S
 from api.prices.build import build_sold
 from api.prices.build import refresh_asking
@@ -43,8 +44,8 @@ class PriceWorker:
         """
         # How many sold prices are still to be downloaded.
         self.left = 0
-        # Whether the last round ended early.
-        self.failed = False
+        # Why the last round ended early, such as `prices_offline`, or `None` when it did not.
+        self.problem: str | None = None
         self._data_dir = data_dir
         self._book = book
         self._should_pause = should_pause
@@ -62,7 +63,7 @@ class PriceWorker:
                 wait_s = self._refresh()
             except Exception:
                 log.exception("The price update broke")
-                self.left, self.failed, wait_s = 0, True, RETRY_AFTER_S
+                self.left, self.problem, wait_s = 0, "prices_failed", RETRY_AFTER_S
             time.sleep(wait_s)
 
     def _refresh(self) -> int:
@@ -78,7 +79,7 @@ class PriceWorker:
             queue = sold_queue(self._book, items, time.time())
             self.left = len(queue)
             result = build_sold(client, db, self._book, queue, time.time, self._count_down)
-        self.left, self.failed = 0, result.stopped is not None
+        self.left, self.problem = 0, result.problem
         log.info("Prices: %d rewards, %d new asking, %d new sold, %d left, stopped: %s", len(items), asking, result.saved, result.left, result.stopped)
         return result.retry_after_s or CHECK_S
 
@@ -90,3 +91,6 @@ class PriceWorker:
             total: Items in this round.
         """
         self.left = total - done
+        # By now at least one download got through, so whatever stopped the last round is over.
+        if done >= MAX_ERRORS_IN_A_ROW:
+            self.problem = None

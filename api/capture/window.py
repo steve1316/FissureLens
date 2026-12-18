@@ -15,6 +15,8 @@ PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 # Where Windows keeps a window's style, and the part of it that means a title bar.
 GWL_STYLE = -16
 WS_CAPTION = 0x00C00000
+# Asks for no monitor at all when a point is off the screen, instead of the main one.
+MONITOR_DEFAULTTONULL = 0
 # Every monitor's own scaling, the newest kind that Windows 10 has.
 PER_MONITOR_AWARE_V2 = ctypes.c_void_p(-4)
 
@@ -29,6 +31,10 @@ user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintyp
 user32.GetClientRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
 user32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
 user32.ClientToScreen.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
+user32.WindowFromPoint.restype = wintypes.HWND
+user32.WindowFromPoint.argtypes = [wintypes.POINT]
+user32.MonitorFromPoint.restype = wintypes.HMONITOR
+user32.MonitorFromPoint.argtypes = [wintypes.POINT, wintypes.DWORD]
 user32.SetProcessDpiAwarenessContext.argtypes = [ctypes.c_void_p]
 kernel32.OpenProcess.restype = wintypes.HANDLE
 kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
@@ -70,6 +76,25 @@ def process_name(pid: int) -> str:
         return PureWindowsPath(path.value).name.lower() if kernel32.QueryFullProcessImageNameW(handle, 0, path, ctypes.byref(size)) else ""
     finally:
         kernel32.CloseHandle(handle)
+
+
+def is_hidden(game: GameWindow, points: list[tuple[int, int]]) -> bool:
+    """Check whether the player can see parts of the game. Other programs' overlays that let clicks through do not count as being in the way.
+
+    Args:
+        game: The game's window.
+        points: Places to check, in pixels from its top left corner.
+
+    Returns:
+        Whether another window lies over one of them, or one is off the screen.
+    """
+    for x, y in points:
+        point, pid = wintypes.POINT(game.left + x, game.top + y), wintypes.DWORD()
+        user32.GetWindowThreadProcessId(user32.WindowFromPoint(point), ctypes.byref(pid))
+        # Windows still names the game for a part of it that no monitor shows.
+        if pid.value != game.pid or not user32.MonitorFromPoint(point, MONITOR_DEFAULTTONULL):
+            return True
+    return False
 
 
 def find_game(title: str | None = None) -> GameWindow | None:

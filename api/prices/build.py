@@ -22,7 +22,7 @@ from api.prices.book import PriceBook
 ASKING_URL = f"{MARKET_URL}/v1/tools/ducats"
 SOLD_URL = MARKET_URL + "/v1/items/{slug}/statistics"
 
-# Wait before trying again when the server does not say how long.
+# Wait before trying again when the server does not say how long. The messages in `src/lib/health.ts` say "within 15 minutes".
 RETRY_AFTER_S = 900
 MAX_ERRORS_IN_A_ROW = 3
 # Too many requests, and too many connections.
@@ -38,6 +38,8 @@ class BuildResult(NamedTuple):
     left: int
     # Why it ended early, or `None` when it went through every item.
     stopped: str | None
+    # What the player should hear about that: `prices_limited`, `prices_offline` or `prices_failed`.
+    problem: str | None
     # How long to wait before the next try, or `None` when it finished.
     retry_after_s: int | None
 
@@ -159,18 +161,19 @@ def build_sold(
         try:
             reply = client.get(SOLD_URL.format(slug=item.slug))
             if reply.status_code in LIMIT_CODES:
-                return BuildResult(saved, len(queue) - done + 1, f"HTTP {reply.status_code}", retry_after(reply))
+                return BuildResult(saved, len(queue) - done + 1, f"HTTP {reply.status_code}", "prices_limited", retry_after(reply))
             # Nothing sold is an answer too. Saving it keeps the item from being requested again for 8 hours.
             price = sold_price(reply.raise_for_status().json(), now()) or Price(SOLD, 0, 0, now())
             errors = 0
-        except REPLY_ERRORS:
+        except REPLY_ERRORS as error:
             price = None
             errors += 1
+            offline = isinstance(error, httpx.TransportError)
         if errors == MAX_ERRORS_IN_A_ROW:
-            return BuildResult(saved, len(queue) - done, f"{errors} errors in a row", RETRY_AFTER_S)
+            return BuildResult(saved, len(queue) - done, f"{errors} errors in a row", "prices_offline" if offline else "prices_failed", RETRY_AFTER_S)
         if price:
             book.put(db, {item.name: price})
             saved += price.volume > 0
         if on_progress:
             on_progress(done, len(queue))
-    return BuildResult(saved, 0, None, None)
+    return BuildResult(saved, 0, None, None, None)

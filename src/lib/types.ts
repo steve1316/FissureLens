@@ -6,7 +6,10 @@ import type { BestRule } from "../overlay/look"
 export type Note = "unsure" | "not_tradable" | "no_price" | "asking" | "few_sales"
 
 /** Something that keeps the app from working at its best. */
-export type Problem = "stream_taken" | "stream_silent" | "fullscreen" | "language" | "prices_failed"
+export type Problem = "reader_broken" | "stream_taken" | "stream_silent" | "fullscreen" | "language" | "prices_offline" | "prices_limited" | "prices_failed"
+
+/** Why a read found nothing: an empty picture, no names in it, something in front of the game, and so on. */
+export type ReadReason = "no_rewards" | "black" | "hidden" | "no_game" | "no_reader" | "error"
 
 /** Where the game draws, in physical screen pixels. */
 export interface GameArea {
@@ -46,16 +49,24 @@ export interface Card {
     best: boolean
 }
 
-/** How the last read went. */
-export interface LastRead {
+/** How a read went. */
+export interface Read {
     /** When it ended, in seconds since 1970. */
     at: number
     /** How many rewards were found. */
     count: number
+    /** How many of them were not read well enough. */
+    unsure: number
+    /** How many times the screen was looked at. */
+    tries: number
     /** How long it took in milliseconds. */
     total_ms: number
     /** Why nothing was found, or null. */
-    reason: string | null
+    reason: ReadReason | null
+    /** Whether the game reported a reward screen. False when only the hotkey asked for the read. */
+    reward_screen: boolean
+    /** When the prices were on the game, in seconds since 1970, or null when they have not been. */
+    shown_at: number | null
 }
 
 /** How far the prices are. */
@@ -76,6 +87,10 @@ export interface StatusEvent {
     type: "status"
     /** Whether the game's window was found. */
     game: boolean
+    /** Where the game is, or null when it was not found. */
+    area: GameArea | null
+    /** Physical pixels per unit, worked out from the window and the HUD scale. Null when the game was not found. */
+    scale: number | null
     /** The game's window mode, or null when neither its window nor its config says for sure. */
     window_mode: string | null
     /** The game's HUD scale, where 1 is 100%. It comes from the game's config, or from the last reward screen when that knows better. */
@@ -86,8 +101,10 @@ export interface StatusEvent {
     prices: PriceState
     /** What is wrong, if anything. */
     problems: Problem[]
-    /** The last read, or null before the first one. */
-    last_read: LastRead | null
+    /** The last reads, newest first. */
+    reads: Read[]
+    /** Such as `Windows 10 (build 19045)`. */
+    windows: string
 }
 
 /** A reward screen is coming, or the game's window changed. Either way, what is on the game has to go. */
@@ -120,13 +137,11 @@ export interface ReadFailedEvent {
     type: "read_failed"
     /** The screen's number. */
     screen: number
-    /** Whether the player asked for the read, and so expects an answer. */
-    from_hotkey: boolean
     /** Why. */
-    reason: string
+    reason: ReadReason
     /** Where the game is, or null when it was not found. */
     window: GameArea | null
-    /** Physical pixels per unit at 100% HUD, or null when the game was not found. */
+    /** Physical pixels per unit, or null when the game was not found. */
     scale: number | null
 }
 

@@ -2,16 +2,20 @@ import { PhysicalPosition, PhysicalSize } from "@tauri-apps/api/dpi"
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow"
 import { type CSSProperties, useEffect, useEffectEvent, useRef, useState } from "react"
 import { flushSync } from "react-dom"
-import { postRead, postShown, useEvents } from "../lib/api"
+import { postRead, postShown, useEvents, useHotkey } from "../lib/api"
+import { describeFailureOnGame } from "../lib/health"
 import type { ApiEvent, GameArea, ReadFailedEvent, RewardsReadEvent } from "../lib/types"
 import { defaultLook, openDocument } from "./look"
-import { panelEdge } from "./place"
+import { BELOW_LABELS, CARD_PITCH, CARD_TOP, CARD_WIDTH, panelEdge } from "./place"
 import { RewardOverlay } from "./RewardOverlay"
 
-/** How long `No rewards found` stays. */
-const FAILED_MS = 2000
+/** The widest row of cards. A failed read does not know how many there are. */
+const MOST_CARDS = 4
 /** A hidden window paints no frames, so waiting for one has to end by itself. */
 const FRAME_LIMIT_MS = 100
+
+/** Something to show over the game. */
+type Content = RewardsReadEvent | ReadFailedEvent
 
 /**
  * Wait until what was just drawn is on screen.
@@ -30,9 +34,10 @@ function nextFrame(): Promise<void> {
  * The window that lies over the game. It is hidden, moved and shown from here, and lets every click through.
  */
 export function OverlayWindow() {
-    const [content, setContent] = useState<RewardsReadEvent | ReadFailedEvent | null>(null)
+    const [content, setContent] = useState<Content | null>(null)
     const [look, setLook] = useState(defaultLook)
     const [pixelRatio, setPixelRatio] = useState(window.devicePixelRatio)
+    const hotkey = useHotkey()
     // Goes up with every change, so that a slow step can tell that it is out of date.
     const turn = useRef(0)
     const visible = useRef(false)
@@ -44,7 +49,7 @@ export function OverlayWindow() {
      * @param area Where the game is.
      * @returns Whether it is on screen. It is not when something newer came first.
      */
-    async function show(next: RewardsReadEvent | ReadFailedEvent, area: GameArea): Promise<boolean> {
+    async function show(next: Content, area: GameArea): Promise<boolean> {
         const mine = ++turn.current
         const overlay = getCurrentWebviewWindow()
         // Position first. Another monitor can have another scaling, which would change the size again.
@@ -86,17 +91,17 @@ export function OverlayWindow() {
             if (await show(event, event.window)) {
                 await postShown(event.screen)
             }
-        } else if (event.type === "read_failed" && event.from_hotkey && event.window) {
-            if (await show(event, event.window)) {
-                const mine = turn.current
-                window.setTimeout(() => mine === turn.current && void hide(), FAILED_MS)
+        } else if (event.type === "read_failed") {
+            // It stays until the reward screen closes or a new try begins.
+            if (event.window) {
+                await show(event, event.window)
             }
         } else if (event.type === "screen_opened" || event.type === "screen_closed") {
             await hide()
         }
     }
 
-    const connected = useEvents((event) => void onEvent(event))
+    const connected = useEvents((event) => void onEvent(event)) === "up"
 
     const onLost = useEffectEvent(() => void hide())
     useEffect(() => {
@@ -125,9 +130,14 @@ export function OverlayWindow() {
         return <RewardOverlay cards={cards} look={look} scale={scale} priceAgeS={priceAgeS} pixelRatio={pixelRatio} rightEdge={panelEdge(area.width / scale)} />
     }
     if (content?.scale) {
+        const style = {
+            "--unit": `${content.scale / pixelRatio}px`,
+            "--above": CARD_TOP - BELOW_LABELS,
+            "--wide": MOST_CARDS * CARD_PITCH - (CARD_PITCH - CARD_WIDTH),
+        } as CSSProperties
         return (
-            <div className="overlay" style={{ "--unit": `${content.scale / pixelRatio}px` } as CSSProperties}>
-                <div className="failed">No rewards found</div>
+            <div className="overlay" style={style}>
+                <div className="failed">{describeFailureOnGame(content.reason, hotkey)}</div>
             </div>
         )
     }
