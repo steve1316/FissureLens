@@ -1,0 +1,366 @@
+.editor {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    box-sizing: border-box;
+    height: 100%;
+    padding: 10px 14px 12px;
+}
+
+.editor p,
+.editor h2 {
+    margin: 0;
+}
+
+.editor .warning {
+    color: var(--amber);
+    font-size: 13px;
+}
+
+.editor .bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.editor .saved {
+    flex: 1;
+    color: var(--dim);
+    font-size: 12px;
+    text-align: right;
+}
+
+/* The only part that gives way in a short window, so the controls below always stay in view. */
+.editor .room {
+    flex: 0 1 auto;
+    min-height: 0;
+    aspect-ratio: 938 / 400;
+    container-type: size;
+}
+
+/* As large as fits in its room. */
+.editor .preview {
+    position: relative;
+    width: min(100cqw, calc(100cqh * 938 / 400));
+    margin: 0 auto;
+    aspect-ratio: 938 / 400;
+    overflow: hidden;
+    background: radial-gradient(ellipse at 50% 30%, #1c2233, #0b0e16 75%);
+    user-select: none;
+}
+
+/* Everything on a stage is in units. Its origin is the middle of the row of cards, at their top edge. */
+.editor .stage {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 0;
+    height: 0;
+    font-family: "Bahnschrift", "Segoe UI", sans-serif;
+    transform-origin: 0 0;
+}
+
+.editor .stage div,
+.editor .card * {
+    position: absolute;
+    box-sizing: border-box;
+}
+
+.editor .countdown {
+    border-bottom: 2px solid #55617a;
+    color: #fff;
+    font-size: 42px;
+    text-align: center;
+}
+
+.editor .card {
+    overflow: hidden;
+    background: #1a2130;
+    border: 1px solid #303a4f;
+}
+
+/* Measured on a real reward screen. */
+.editor .card img {
+    top: 1px;
+    left: 1px;
+    width: 236px;
+}
+
+/* The game draws a blueprint larger than its card and fades it out behind the title. */
+.editor .card .blueprint {
+    transform: scale(1.1);
+    mask-image: linear-gradient(#000 64%, transparent 84%);
+}
+
+.editor .card .label {
+    top: 5px;
+    left: 6px;
+    color: #d5dbe6;
+    font-size: 17px;
+    line-height: 24px;
+}
+
+.editor .card .title {
+    right: 6px;
+    bottom: 10px;
+    left: 6px;
+    padding-bottom: 12px;
+    border-bottom: 4px solid #59647a;
+    color: #cbbd93;
+    font-size: 21px;
+    font-stretch: 87%;
+    line-height: 24px;
+    text-align: center;
+}
+
+.editor .player {
+    top: 277px;
+    color: #a59a77;
+    font-size: 21px;
+    line-height: 28px;
+    text-align: center;
+}
+
+.editor .tooltip {
+    padding: 12px;
+    background: #12131f;
+    border: 1px solid #4b5064;
+    color: #c9cfdb;
+    font-size: 22px;
+}
+
+.editor .covered {
+    background: #ffc86122;
+    border: 2px solid var(--amber);
+}
+
+.editor .guide {
+    background: #45c4f5aa;
+}
+
+.editor .handle {
+    cursor: move;
+    outline: 2px dashed #ffffff55;
+    outline-offset: 3px;
+    touch-action: none;
+}
+
+.editor .handle:focus-visible {
+    outline: 3px solid #fff;
+}
+
+.editor .below {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 28px;
+    color: var(--dim);
+    font-size: 12px;
+}
+
+.editor .below label {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+}
+
+.editor .choice {
+    display: flex;
+}
+
+.editor .choice button {
+    flex: auto;
+    margin-left: -1px;
+    padding: 4px 6px;
+    white-space: nowrap;
+}
+
+.editor .choice button:first-child {
+    margin-left: 0;
+}
+
+.editor .choice button[aria-pressed="true"] {
+    background: var(--hover);
+    box-shadow: inset 0 -2px var(--blue);
+    color: var(--blue);
+    font-weight: 600;
+}
+
+.editor .below .choice button {
+    padding: 1px 10px;
+}
+
+.editor .controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 18px;
+    font-size: 13px;
+}
+
+.editor .controls h2 {
+    margin-bottom: 6px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.editor .controls .choice + .hint {
+    margin: 8px 0 14px;
+}
+
+.editor .sorted {
+    user-select: none;
+}
+
+/* The list has the pointer during a drag, so the cursor has to change here. */
+.editor .sorted:has(.held) {
+    cursor: grabbing;
+}
+
+.editor .line,
+.editor .divider {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    box-sizing: border-box;
+}
+
+.editor .line {
+    padding: 3px 4px 3px 0;
+}
+
+.editor .held {
+    background: var(--raised);
+    outline: 1px solid var(--blue);
+}
+
+.editor .line label {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+}
+
+.editor .grip {
+    width: 22px;
+    padding: 0;
+    background: none;
+    border: 0;
+    color: var(--dim);
+    cursor: inherit;
+    touch-action: none;
+}
+
+.editor .sorted:not(:has(.held)) .grip {
+    cursor: grab;
+}
+
+.editor .held .grip {
+    color: var(--ink);
+}
+
+.editor .divider {
+    min-height: 24px;
+    color: var(--dim);
+    font-size: 12px;
+}
+
+.editor .divider::after {
+    flex: 1;
+    border-top: 1px solid var(--edge);
+    content: "";
+}
+
+.editor .empty {
+    margin: 0 0 6px;
+    padding: 4px 10px;
+    border: 1px dashed var(--edge);
+    color: var(--dim);
+    font-size: 12px;
+}
+
+.editor .switch {
+    position: relative;
+    flex: none;
+    width: 32px;
+    height: 16px;
+    margin: 0;
+    appearance: none;
+    background: var(--edge);
+    cursor: pointer;
+}
+
+.editor .switch::after {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 12px;
+    height: 12px;
+    background: #dfe8f1;
+    content: "";
+    transition: left 0.12s;
+}
+
+.editor .switch:checked {
+    background: var(--blue);
+}
+
+.editor .switch:checked::after {
+    left: 18px;
+}
+
+.editor .row {
+    display: grid;
+    grid-template-columns: 96px 1fr 44px;
+    align-items: center;
+    gap: 8px;
+    margin: 7px 0;
+}
+
+.editor .row output {
+    color: var(--dim);
+    text-align: right;
+}
+
+.editor .row input[type="range"] {
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    accent-color: var(--blue);
+}
+
+.editor .wide {
+    grid-template-columns: 96px 1fr;
+}
+
+.editor .wide .choice button {
+    padding: 2px 6px;
+}
+
+.editor .colors span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.editor .colors button {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+}
+
+.editor .colors button[aria-pressed="true"] {
+    box-shadow:
+        0 0 0 2px var(--background),
+        0 0 0 3px #fff;
+}
+
+.editor .colors input {
+    width: 30px;
+    height: 26px;
+    padding: 0;
+    background: none;
+    border: 0;
+    cursor: pointer;
+}

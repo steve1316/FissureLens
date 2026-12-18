@@ -362,7 +362,7 @@ function checkOverlay({ problems, reads }: StatusEvent): Step {
     if (Date.now() / 1000 - last.at < SHOW_LIMIT_S) {
         return { name, state: "waiting", text: "Showing the prices..." }
     }
-    return { name, state: "broken", text: "The last prices were read, but they never showed on the game." }
+    return { name, state: "broken", text: "The last prices were read, but they never showed on the game. Try Show in-game in the Overlay window." }
 }
 
 /**

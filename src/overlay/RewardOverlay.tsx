@@ -1,4 +1,4 @@
-import { type CSSProperties, useLayoutEffect, useRef } from "react"
+import { type CSSProperties, useEffectEvent, useLayoutEffect, useRef } from "react"
 import type { Card, Note } from "../lib/types"
 import { type Field, LIGHT_INK, type Line, type Look, arrange, inkOn } from "./look"
 import { fitText, stripBoxes } from "./place"
@@ -34,6 +34,8 @@ interface Props {
     pixelRatio: number
     /** What `panelEdge` gives for the game's width. */
     rightEdge: number
+    /** Called with the text size that fits, in percent. */
+    onFit?: (text: number) => void
 }
 
 /** One line of small text. */
@@ -150,12 +152,13 @@ function measure(strip: Element): { room: number; needed: number } {
 }
 
 /**
- * Draw the prices over the cards. It knows nothing about windows or events, so a preview can use it too.
+ * Draw the prices over the cards. It knows nothing about windows or events, so the editor's preview uses it too.
  *
  * @param props The cards, the look and how big to draw them.
  */
-export function RewardOverlay({ cards, look, scale, priceAgeS, pixelRatio, rightEdge }: Props) {
+export function RewardOverlay({ cards, look, scale, priceAgeS, pixelRatio, rightEdge, onFit }: Props) {
     const root = useRef<HTMLDivElement>(null)
+    const reportFit = useEffectEvent((text: number) => onFit?.(text))
     const first = cards[0]
     const last = cards[cards.length - 1]
     const unit = scale / pixelRatio
@@ -171,6 +174,7 @@ export function RewardOverlay({ cards, look, scale, priceAgeS, pixelRatio, right
         style.setProperty("--text", `${(unit * look.size) / 100}px`)
         const text = fitText(look.size, Array.from(root.current!.querySelectorAll(".strip"), measure))
         style.setProperty("--text", `${(unit * text) / 100}px`)
+        reportFit(text)
     }, [cards, look.layout, look.lines, look.split, look.platinum, look.size, look.bestColor, look.cardColor, unit])
 
     return (

@@ -25,6 +25,21 @@
                 "shadow": false
             },
             {
+                "label": "editor",
+                "create": false,
+                "title": "FissureLens - Overlay",
+                "url": "/editor",
+                "width": 860,
+                "height": 710,
+                "minWidth": 800,
+                "minHeight": 620,
+                "preventOverflow": true,
+                "visible": false,
+                "backgroundColor": "#17191d",
+                "decorations": false,
+                "shadow": false
+            },
+            {
                 "label": "overlay",
                 "create": false,
                 "title": "FissureLens overlay",
@@ -41,7 +56,7 @@
             }
         ],
         "security": {
-            "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost http://127.0.0.1:* ws://127.0.0.1:*",
+            "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' http://127.0.0.1:*; connect-src ipc: http://ipc.localhost http://127.0.0.1:* ws://127.0.0.1:*",
             "devCsp": null
         }
     },

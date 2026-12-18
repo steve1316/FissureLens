@@ -165,5 +165,17 @@ export interface SettingsEvent {
     overlay: unknown
 }
 
+/** The player wants to see sample prices on the game. */
+export interface SampleEvent {
+    /** Tells the events apart. */
+    type: "sample"
+    /** How many rewards to show. */
+    count: number
+    /** Where the game is. */
+    window: GameArea
+    /** Physical pixels per unit. */
+    scale: number
+}
+
 /** Everything that can arrive. */
-export type ApiEvent = SettingsEvent | StatusEvent | ScreenOpenedEvent | RewardsReadEvent | ReadFailedEvent | ScreenClosedEvent
+export type ApiEvent = SettingsEvent | SampleEvent | StatusEvent | ScreenOpenedEvent | RewardsReadEvent | ReadFailedEvent | ScreenClosedEvent

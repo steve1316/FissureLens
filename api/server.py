@@ -17,8 +17,11 @@ from fastapi import HTTPException
 from fastapi import WebSocket
 from fastapi import WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
+from pydantic import Field
 
+from api.layout.fit import MAX_REWARDS
 from api.service import Service
 from api.store.settings import Settings
 
@@ -42,6 +45,13 @@ class NewSettings(BaseModel):
     best_rule: Literal["platinum", "ducats"]
     # The overlay's look, which only `src/overlay/look.ts` understands.
     overlay: dict
+
+
+class Sample(BaseModel):
+    """What the editor sends to try a look on the game."""
+
+    # How many rewards to pretend.
+    count: int = Field(ge=1, le=MAX_REWARDS)
 
 
 class Hub:
@@ -170,6 +180,39 @@ def create_app(service: Service, hub: Hub, token: str) -> FastAPI:
     def refresh() -> None:
         """Download every price again."""
         service.refresh_prices()
+
+    @app.post("/sample", dependencies=[Depends(check_token)])
+    def show_sample(body: Sample) -> bool:
+        """Put sample prices on the game.
+
+        Args:
+            body: How many rewards to pretend.
+
+        Returns:
+            Whether the prices are on the game.
+        """
+        return service.show_sample(body.count)
+
+    @app.get("/pictures/{name}")
+    def picture(name: str, token: str = "") -> FileResponse:
+        """Send one of the preview's pictures. The token is in the address, because an `<img>` cannot set headers.
+
+        Args:
+            name: Which picture.
+            token: What the caller sent.
+
+        Returns:
+            The picture.
+
+        Raises:
+            HTTPException: If the token is wrong, or there is no such picture.
+        """
+        if not is_allowed(token):
+            raise HTTPException(401)
+        path = service.find_picture(name)
+        if not path:
+            raise HTTPException(404)
+        return FileResponse(path)
 
     @app.websocket("/ws")
     async def events(socket: WebSocket, token: str = "") -> None:

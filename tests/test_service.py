@@ -190,6 +190,23 @@ def test_settings_are_saved_and_sent_first(service: Service, events: Queue[dict]
     assert service.snapshot()[0] == expected
 
 
+def test_sample_never_replaces_real_prices(service: Service, events: Queue[dict], monkeypatch: pytest.MonkeyPatch) -> None:
+    """Samples need the game, and they stay away from an open reward screen.
+
+    Args:
+        service: The service.
+        events: The sent events.
+        monkeypatch: Replaces the game.
+    """
+    monkeypatch.setattr(api.service, "find_game", lambda _: None)
+    assert not service.show_sample(4)
+    monkeypatch.setattr(api.service, "find_game", lambda _: GAME)
+    assert service.show_sample(4)
+    assert events.get_nowait()["type"] == "sample"
+    service._on_signal(STREAM, Signal.OPEN)
+    assert not service.show_sample(4)
+
+
 def test_prices_follow_the_window(service: Service, events: Queue[dict], monkeypatch: pytest.MonkeyPatch) -> None:
     """Prices move along with the game. A new size takes them away and reads again, and a minimized game only takes them away.
 

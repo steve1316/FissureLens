@@ -35,6 +35,7 @@ from api.layout.fit import Window
 from api.layout.fit import base_scale
 from api.layout.fit import strip_area
 from api.ocr.engine import OcrEngine
+from api.pictures import find_picture
 from api.pipeline import read_rewards
 from api.prices.book import PriceBook
 from api.prices.worker import PriceWorker
@@ -200,6 +201,33 @@ class Service:
         self._prices.refresh(self._names)
         with self._lock:
             self._send(self._status())
+
+    def show_sample(self, count: int) -> bool:
+        """Put sample prices on the game, unless a real reward screen is open.
+
+        Args:
+            count: How many rewards to pretend, 1 to 4.
+
+        Returns:
+            Whether the prices are on the game.
+        """
+        game = self._find_game()
+        with self._lock:
+            if self._screen.is_open or not game:
+                return False
+            self._send({"type": "sample", "count": count, "window": make_area(game), "scale": self._expected_scale(game)})
+            return True
+
+    def find_picture(self, name: str) -> Path | None:
+        """Find one of the preview's pictures.
+
+        Args:
+            name: Its name, as the page sent it.
+
+        Returns:
+            The file, or `None` when it is unknown or not downloaded yet.
+        """
+        return find_picture(self._prices.pictures, name)
 
     def snapshot(self) -> list[dict]:
         """Get the events that bring a new window up to date.
