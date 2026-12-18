@@ -195,6 +195,12 @@ class Service:
                 self._settings = settings
                 self._send(self._describe_settings())
 
+    def refresh_prices(self) -> None:
+        """Download every price again, because the player does not want to wait until the old ones expire."""
+        self._prices.refresh(self._names)
+        with self._lock:
+            self._send(self._status())
+
     def snapshot(self) -> list[dict]:
         """Get the events that bring a new window up to date.
 
@@ -502,6 +508,7 @@ class Service:
                 "have": len(prices),
                 "total": len(self._names),
                 "left": self._prices.left,
+                "refresh": self._prices.state(self._names),
                 "oldest_s": round(time.time() - min(price.fetched_at for price in prices)) if prices else None,
             },
             "problems": found + [self._prices.problem] * bool(self._prices.problem),

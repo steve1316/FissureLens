@@ -24,14 +24,15 @@ def test_token_required() -> None:
         read_now=lambda: calls.append("read"),
         note_shown=calls.append,
         save_settings=calls.append,
+        refresh_prices=lambda: calls.append("refresh"),
         snapshot=lambda: [STATUS],
     )
-    requests = [("/read", None), ("/shown", {"screen": 7}), ("/settings", {"best_rule": "ducats", "overlay": {"any": 1}})]
+    requests = [("/read", None), ("/shown", {"screen": 7}), ("/settings", {"best_rule": "ducats", "overlay": {"any": 1}}), ("/refresh", None)]
     with TestClient(create_app(service, Hub(), TOKEN)) as client:
         for headers, code in (({}, 401), ({"Authorization": "Bearer wrong"}, 401), ({"Authorization": f"Bearer {TOKEN}"}, 200)):
             assert calls == []
             assert [client.post(path, headers=headers, json=body).status_code for path, body in requests] == [code] * len(requests)
-        assert calls == ["read", 7, Settings("ducats", {"any": 1})]
+        assert calls == ["read", 7, Settings("ducats", {"any": 1}), "refresh"]
 
         for address in ("/ws", "/ws?token=wrong"):
             with pytest.raises(WebSocketDisconnect) as refused, client.websocket_connect(address):

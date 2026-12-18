@@ -7,6 +7,8 @@ use std::net::TcpListener;
 use std::os::windows::process::CommandExt;
 use std::path::Path;
 use std::process::{Command, ExitStatus};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -16,7 +18,7 @@ use serde::Serialize;
 const PROJECT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
 /// A Windows flag that keeps Python from opening a console window.
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-/// The first start and 3 restarts. Give up after that many within `RESTART_WINDOW`.
+/// The first start and 3 restarts. Give up after that many within `RESTART_WINDOW`. `src/lib/health.ts` says "four times in a minute".
 const MAX_STARTS: usize = 4;
 const RESTART_WINDOW: Duration = Duration::from_secs(60);
 
@@ -53,14 +55,15 @@ fn run(api: &Api) -> std::io::Result<ExitStatus> {
         .status()
 }
 
-/// Keep the sidecar running on a thread of its own, until it dies too often.
-pub fn keep_running(api: Api) {
+/// Keep the sidecar running on a thread of its own, until it dies too often. Then `given_up` becomes true, so the windows can say so.
+pub fn keep_running(api: Api, given_up: Arc<AtomicBool>) {
     thread::spawn(move || {
         let mut starts: Vec<Instant> = Vec::new();
         loop {
             starts.retain(|start| start.elapsed() < RESTART_WINDOW);
             if starts.len() == MAX_STARTS {
                 eprintln!("The sidecar died {MAX_STARTS} times within a minute, giving up");
+                given_up.store(true, Ordering::Relaxed);
                 return;
             }
             starts.push(Instant::now());

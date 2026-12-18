@@ -15,7 +15,7 @@ const overlay = vi.hoisted(() => ({
     listen: () => Promise.resolve(() => undefined),
 }))
 vi.mock("@tauri-apps/api/webviewWindow", () => ({ getCurrentWebviewWindow: () => overlay }))
-const ANSWERS: Record<string, unknown> = { get_api: { port: 1, token: "token" }, get_hotkey: { key: "Ctrl+F8", works: true } }
+const ANSWERS: Record<string, unknown> = { get_api: { port: 1, token: "token" }, get_hotkey: { key: "Ctrl+F8", works: true }, has_given_up: false }
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (command: string) => Promise.resolve(ANSWERS[command]) }))
 
 const PRICES: RewardsReadEvent = {

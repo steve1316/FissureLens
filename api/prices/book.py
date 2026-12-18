@@ -87,16 +87,18 @@ class PriceBook:
             db.executemany("INSERT OR REPLACE INTO price (item, kind, platinum, volume, fetched_at) VALUES (?, ?, ?, ?, ?)", [(name, *price) for name, price in prices.items()])
         self._prices.update({(name, price.kind): price for name, price in prices.items()})
 
-    def expired(self, names: list[str], kind: str, now: float) -> list[str]:
+    def expired(self, names: list[str], kind: str, now: float, since: float = 0) -> list[str]:
         """Find the items that need a new price.
 
         Args:
             names: The items to check.
             kind: `sold` or `asking`.
             now: The current time in seconds since 1970.
+            since: A price from before this time also counts as old. It is how the player asks for new prices early.
 
         Returns:
             The items with no price of that kind, or one that is 8 hours old or more. A price from the future also counts as old.
         """
+        oldest = max(since, now - PRICE_LIFETIME_S)
         prices = ((name, self._prices.get((name, kind))) for name in names)
-        return [name for name, price in prices if price is None or not 0 <= now - price.fetched_at < PRICE_LIFETIME_S]
+        return [name for name, price in prices if price is None or not oldest < price.fetched_at <= now]

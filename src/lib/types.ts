@@ -77,6 +77,8 @@ export interface PriceState {
     total: number
     /** Prices still to be downloaded. */
     left: number
+    /** Whether the player can ask for new prices: `running` already, `limited` by the site, or `young` when all are only minutes old. */
+    refresh: "ready" | "running" | "limited" | "young"
     /** Age of the oldest price in seconds, or null when there are none. */
     oldest_s: number | null
 }

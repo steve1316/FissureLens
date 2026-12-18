@@ -1,6 +1,6 @@
 [package]
 name = "fissurelens"
-version = "0.1.0"
+version = "1.0.0"
 description = "A Windows overlay that prices Warframe relic rewards."
 license = "MIT"
 repository = "https://github.com/steve1316/FissureLens"
