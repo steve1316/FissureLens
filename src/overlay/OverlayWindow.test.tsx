@@ -4,9 +4,16 @@ import { createRoot } from "react-dom/client"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import type { ApiEvent } from "../lib/types"
 import { OverlayWindow } from "./OverlayWindow"
+import { defaultLook, makeDocument } from "./look"
 
 /** Stands in for the overlay's own window. */
-const overlay = vi.hoisted(() => ({ setPosition: vi.fn(), setSize: vi.fn(), show: vi.fn(), hide: vi.fn(), listen: vi.fn(() => Promise.resolve(() => undefined)) }))
+const overlay = vi.hoisted(() => ({
+    setPosition: vi.fn(),
+    setSize: vi.fn(),
+    show: vi.fn(),
+    hide: vi.fn(),
+    listen: () => Promise.resolve(() => undefined),
+}))
 vi.mock("@tauri-apps/api/webviewWindow", () => ({ getCurrentWebviewWindow: () => overlay }))
 vi.mock("@tauri-apps/api/core", () => ({ invoke: () => Promise.resolve({ port: 1, token: "token" }) }))
 
@@ -16,7 +23,7 @@ const PRICES: ApiEvent = {
     window: { left: -2560, top: 0, width: 2560, height: 1440 },
     scale: 1.33,
     price_age_s: 60,
-    cards: [{ left: 100, top: 200, width: 320, height: 320, name: "Lex Prime Barrel", platinum: 12, ducats: 45, volume: 64, note: null, best: true }],
+    cards: [{ left: 100, top: 200, width: 320, height: 320, name: "Lex Prime Barrel", platinum: 12, ducats: 45, volume: 64, note: null, vaulted: false, best: true }],
 }
 
 /** The connection that the window opened last. */
@@ -84,4 +91,14 @@ test("a lost connection takes the prices away", async () => {
     await act(async () => socket.onclose?.())
     expect(document.body.textContent).toBe("")
     await vi.waitFor(() => expect(overlay.hide).toHaveBeenCalledOnce())
+})
+
+test("new settings change the prices that are on the game", async () => {
+    await send(PRICES)
+    expect(document.querySelector(".stacked")).not.toBeNull()
+    await send({ type: "settings", best_rule: "platinum", overlay: makeDocument({ ...defaultLook(), layout: "panel" }) })
+    expect(document.querySelector(".panel")).not.toBeNull()
+    expect(document.body.textContent).toContain("64 sold")
+    await send({ type: "settings", best_rule: "platinum", overlay: { version: 1, look: "damaged" } })
+    expect(document.querySelector(".stacked")).not.toBeNull()
 })

@@ -8,6 +8,7 @@ import secrets
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated
+from typing import Literal
 
 from fastapi import Depends
 from fastapi import FastAPI
@@ -19,6 +20,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from api.service import Service
+from api.store.settings import Settings
 
 # Where the windows load their pages from: the development server, and the built app.
 PAGE_ORIGINS = ("http://localhost:1420", "http://tauri.localhost")
@@ -31,6 +33,15 @@ class Shown(BaseModel):
 
     # The screen's number, from its `rewards_read` event.
     screen: int
+
+
+class NewSettings(BaseModel):
+    """What the editor sends after a change."""
+
+    # What makes a reward the best one.
+    best_rule: Literal["platinum", "ducats"]
+    # The overlay's look, which only `src/overlay/look.ts` understands.
+    overlay: dict
 
 
 class Hub:
@@ -145,6 +156,15 @@ def create_app(service: Service, hub: Hub, token: str) -> FastAPI:
             body: Which screen.
         """
         service.note_shown(body.screen)
+
+    @app.post("/settings", dependencies=[Depends(check_token)])
+    def save_settings(body: NewSettings) -> None:
+        """Save what the player chose.
+
+        Args:
+            body: All settings, because they replace the old ones.
+        """
+        service.save_settings(Settings(**body.model_dump()))
 
     @app.websocket("/ws")
     async def events(socket: WebSocket, token: str = "") -> None:

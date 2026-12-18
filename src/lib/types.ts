@@ -1,5 +1,7 @@
 // What the sidecar sends. `api/service.py` and `api/events.py` build these, so change both sides together.
 
+import type { BestRule } from "../overlay/look"
+
 /** What to be careful about on a card. */
 export type Note = "unsure" | "not_tradable" | "no_price" | "asking" | "few_sales"
 
@@ -38,6 +40,8 @@ export interface Card {
     volume: number | null
     /** What to be careful about, or null for a solid price. */
     note: Note | null
+    /** Whether the item has stopped dropping. False when the item is unsure. */
+    vaulted: boolean
     /** Whether this is the one to take. */
     best: boolean
 }
@@ -134,5 +138,15 @@ export interface ScreenClosedEvent {
     screen: number
 }
 
+/** What the player chose. Sent on every new connection and after every save. */
+export interface SettingsEvent {
+    /** Tells the events apart. */
+    type: "settings"
+    /** What makes a reward the best one. */
+    best_rule: BestRule
+    /** The saved document, which can be anything until `openDocument` has checked it. Null before the first change. */
+    overlay: unknown
+}
+
 /** Everything that can arrive. */
-export type ApiEvent = StatusEvent | ScreenOpenedEvent | RewardsReadEvent | ReadFailedEvent | ScreenClosedEvent
+export type ApiEvent = SettingsEvent | StatusEvent | ScreenOpenedEvent | RewardsReadEvent | ReadFailedEvent | ScreenClosedEvent

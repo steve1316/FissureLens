@@ -24,6 +24,7 @@ from api.shutdown import watch_parent
 from api.store.db import DB_NAME
 from api.store.db import default_data_dir
 from api.store.db import open_db
+from api.store.settings import load_settings
 from api.version import VERSION
 
 # This PC only.
@@ -43,12 +44,12 @@ if __name__ == "__main__":
     start_log(data_dir)
     log.info("Version %s started, watching the shell: %s", VERSION, watched)
     with closing(open_db(data_dir / DB_NAME)) as db:
-        book = PriceBook.load(db)
+        book, settings = PriceBook.load(db), load_settings(db)
     cached = load_cached(data_dir / CACHE_FOLDER)
     items = cached.items if cached else load_bundled()
     # The downloads behind the list are large, and this block never ends.
     del cached
     hub = Hub()
-    service = Service(data_dir, items, book, hub.send, os.environ.get(TITLE_ENV))
+    service = Service(data_dir, items, book, settings, hub.send, os.environ.get(TITLE_ENV))
     # No log setup and no access log, because addresses can hold the token.
     uvicorn.run(create_app(service, hub, token), host=HOST, port=int(port), log_config=None, log_level="warning", access_log=False)

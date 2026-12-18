@@ -8,7 +8,7 @@ import sqlite3
 from pathlib import Path
 
 DB_NAME = "fissurelens.db"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 TABLES = """
 CREATE TABLE IF NOT EXISTS price (
@@ -18,6 +18,10 @@ CREATE TABLE IF NOT EXISTS price (
     volume INTEGER NOT NULL,
     fetched_at REAL NOT NULL,
     PRIMARY KEY (item, kind)
+);
+CREATE TABLE IF NOT EXISTS setting (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
 );
 """
 

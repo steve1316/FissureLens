@@ -9,6 +9,7 @@ import threading
 import time
 from collections import Counter
 from collections.abc import Callable
+from contextlib import closing
 from pathlib import Path
 from typing import NamedTuple
 
@@ -32,6 +33,10 @@ from api.ocr.engine import OcrEngine
 from api.pipeline import read_rewards
 from api.prices.book import PriceBook
 from api.prices.worker import PriceWorker
+from api.store import settings as store
+from api.store.db import DB_NAME
+from api.store.db import open_db
+from api.store.settings import Settings
 from api.trigger.debug_stream import DebugStream
 from api.trigger.lines import Signal
 from api.trigger.log_tail import LogTail
@@ -79,19 +84,24 @@ class MeasuredHud(NamedTuple):
 class Service:
     """Everything the sidecar does besides answering requests."""
 
-    def __init__(self, data_dir: Path, items: list[Item], book: PriceBook, send: Callable[[dict], None], title: str | None = None) -> None:
+    def __init__(self, data_dir: Path, items: list[Item], book: PriceBook, settings: Settings, send: Callable[[dict], None], title: str | None = None) -> None:
         """Set everything up without starting it.
 
         Args:
             data_dir: The folder for player data.
             items: The reward list to start with, until the price worker has a newer one.
             book: The saved prices.
+            settings: What the player chose, as it was saved.
             send: Delivers an event to every open window. It is called from several threads.
             title: Use the window with this title as the game. Only the rehearsal does.
         """
         self._send = send
         self._title = title
         self._book = book
+        self._data_dir = data_dir
+        self._settings = settings
+        # Keeps two saves apart without holding up a read while the disk is busy.
+        self._save_lock = threading.Lock()
         self._lock = threading.RLock()
         self._screen = Screen()
         # The last screen that the windows were told about.
@@ -154,14 +164,27 @@ class Service:
             if self._shown and screen == self._number:
                 log.info("Screen %d: shown after %d ms", screen, (time.monotonic() - self._asked_at) * 1000)
 
+    def save_settings(self, settings: Settings) -> None:
+        """Save what the player chose, then tell every window. The best pick rule counts from the next read on.
+
+        Args:
+            settings: The new settings.
+        """
+        with self._save_lock:
+            with closing(open_db(self._data_dir / DB_NAME)) as db:
+                store.save_settings(db, settings)
+            with self._lock:
+                self._settings = settings
+                self._send(self._describe_settings())
+
     def snapshot(self) -> list[dict]:
         """Get the events that bring a new window up to date.
 
         Returns:
-            The status, then what is on screen, if anything.
+            The settings, the status, then what is on screen, if anything. The settings come first, so the prices are drawn right at once.
         """
         with self._lock:
-            return [self._status()] + ([self._shown] if self._shown else [])
+            return [self._describe_settings(), self._status()] + ([self._shown] if self._shown else [])
 
     def _set_items(self, items: list[Item]) -> None:
         """Switch to a new reward list.
@@ -286,7 +309,7 @@ class Service:
             (time.monotonic() - job.asked_at) * 1000,
             outcome.reason,
         )
-        return make_read_event(job.screen, job.source == HOTKEY, outcome.reading, outcome.reason, game)
+        return make_read_event(job.screen, job.source == HOTKEY, outcome.reading, outcome.reason, game, self._settings.best_rule)
 
     def _run_clock(self) -> None:
         """Look after everything that depends on time: forgotten screens, the game's window and the status."""
@@ -361,6 +384,14 @@ class Service:
         if measured and measured.at > saved.saved_at and abs(measured.scale - saved.hud_scale) > SAME_HUD:
             return measured.scale
         return saved.hud_scale
+
+    def _describe_settings(self) -> dict:
+        """Describe what the player chose. Call it with the lock held.
+
+        Returns:
+            The `settings` event.
+        """
+        return {"type": "settings", **self._settings._asdict()}
 
     def _status(self) -> dict:
         """Describe how things are. Call it with the lock held.

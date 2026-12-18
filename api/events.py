@@ -15,6 +15,7 @@ from api.layout.fit import card_box
 from api.pipeline import Reading
 from api.pipeline import Reward
 from api.prices.book import ASKING
+from api.store.settings import DUCATS
 
 
 class Card(NamedTuple):
@@ -35,20 +36,25 @@ class Card(NamedTuple):
     volume: int | None
     # What to be careful about: `unsure`, `not_tradable`, `no_price`, `asking` or `few_sales`.
     note: str | None
+    # Whether the item has stopped dropping. `False` when the item is unsure.
+    vaulted: bool
     # Whether this is the one to take.
     best: bool
 
 
-def find_best(rewards: list[Reward]) -> int | None:
+def find_best(rewards: list[Reward], rule: str) -> int | None:
     """Pick the reward that is worth the most.
 
     Args:
         rewards: The rewards, left to right.
+        rule: What counts first: `platinum` or `ducats`.
 
     Returns:
-        The place of the one with the most platinum, then the most ducats, then the leftmost. `None` when nothing is worth anything.
+        The place of the one with the most of that, then the most of the other, then the leftmost. `None` when nothing is worth anything.
     """
     worth = [(reward.price.platinum if reward.price else 0, reward.item.ducats if reward.item else 0) for reward in rewards]
+    if rule == DUCATS:
+        worth = [(ducats, platinum) for platinum, ducats in worth]
     best = max(worth, default=(0, 0))
     return worth.index(best) if any(best) else None
 
@@ -71,23 +77,25 @@ def find_note(reward: Reward) -> str | None:
     return "few_sales" if reward.price.thin else None
 
 
-def make_cards(reading: Reading, window: Window) -> list[Card]:
+def make_cards(reading: Reading, window: Window, rule: str) -> list[Card]:
     """Describe every card of a reading.
 
     Args:
         reading: The layout and the rewards.
         window: The game window's size.
+        rule: What makes a reward the best one: `platinum` or `ducats`.
 
     Returns:
         One card per reward, left to right.
     """
-    best, cards = find_best(reading.rewards), []
+    best, cards = find_best(reading.rewards, rule), []
     for reward in reading.rewards:
         box = card_box(reading.layout, reward.index, window)
         item, price = reward.item, reward.price
         name, ducats = (item.name, item.ducats) if item else (None, None)
         platinum, volume = (price.platinum, price.volume) if price else (None, None)
-        cards.append(Card(box.left, box.top, box.right - box.left, box.bottom - box.top, name, platinum, ducats, volume, find_note(reward), reward.index == best))
+        vaulted = item is not None and item.vaulted
+        cards.append(Card(box.left, box.top, box.right - box.left, box.bottom - box.top, name, platinum, ducats, volume, find_note(reward), vaulted, reward.index == best))
     return cards
 
 
@@ -103,7 +111,7 @@ def make_area(game: GameWindow | None) -> dict | None:
     return {"left": game.left, "top": game.top, "width": game.width, "height": game.height} if game else None
 
 
-def make_read_event(screen: int, from_hotkey: bool, reading: Reading | None, reason: str | None, game: GameWindow | None) -> dict:
+def make_read_event(screen: int, from_hotkey: bool, reading: Reading | None, reason: str | None, game: GameWindow | None, rule: str) -> dict:
     """Describe how a read ended.
 
     Args:
@@ -112,6 +120,7 @@ def make_read_event(screen: int, from_hotkey: bool, reading: Reading | None, rea
         reading: The layout and the rewards, or `None` when the read failed.
         reason: Why it failed, if it did.
         game: The game's window, or `None` when it was not found.
+        rule: What makes a reward the best one: `platinum` or `ducats`.
 
     Returns:
         A `rewards_read` or `read_failed` event.
@@ -128,5 +137,5 @@ def make_read_event(screen: int, from_hotkey: bool, reading: Reading | None, rea
         "window": place,
         "scale": reading.layout.scale,
         "price_age_s": None if oldest is None else round(time.time() - oldest),
-        "cards": [card._asdict() for card in make_cards(reading, window)],
+        "cards": [card._asdict() for card in make_cards(reading, window, rule)],
     }
