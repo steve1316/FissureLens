@@ -312,7 +312,45 @@ def test_shown_counts_once(service: Service) -> None:
     """
     service._shown = {"type": "rewards_read"}
     service._reads.appendleft({"shown_at": None})
-    service.note_shown(0)
+    service.note_shown(0, False)
     first = service._reads[0]["shown_at"]
-    service.note_shown(0)
+    service.note_shown(0, False)
     assert first and service._reads[0]["shown_at"] is first
+
+
+def test_history_gets_every_screen(service: Service, events: Queue[dict], monkeypatch: pytest.MonkeyPatch) -> None:
+    """The recorder hears of prices, of prices over the corners and of the end of each screen, but not of a failed read.
+
+    Args:
+        service: The service.
+        events: The sent events.
+        monkeypatch: Replaces the recorder, the game, the screen and the OCR.
+    """
+    heard: Queue[tuple] = Queue()
+    recorder = SimpleNamespace(
+        totals=None,
+        on_read=lambda event, pid, opened_at: heard.put(("read", event["screen"])),
+        on_covered=lambda number: heard.put(("covered", number)),
+        on_closed=lambda number: heard.put(("closed", number)),
+    )
+    reading = Reading(Layout(1, 1), [Reward(0, Item("new", "new", "new", 0, False), 100, None)])
+    monkeypatch.setattr(service, "_recorder", recorder)
+    monkeypatch.setattr(api.service, "OcrEngine", lambda: SimpleNamespace(warm_up=lambda: None))
+    monkeypatch.setattr(api.service, "find_game", lambda _: GAME)
+    monkeypatch.setattr(api.service, "grab_strip", lambda _: None)
+    monkeypatch.setattr(api.service, "read_rewards", lambda *_: reading)
+    threading.Thread(target=service._read_jobs, daemon=True).start()
+
+    service._on_signal(STREAM, Signal.GOT)
+    assert [heard.get(timeout=LIMIT_S) for _ in range(2)] == [("closed", 0), ("read", 1)]
+    service.note_shown(1, False)
+    service.note_shown(1, True)
+    service.note_shown(9, True)
+    service._on_signal(STREAM, Signal.CLOSE)
+    assert [heard.get(timeout=LIMIT_S) for _ in range(2)] == [("covered", 1), ("closed", 1)]
+
+    monkeypatch.setattr(api.service, "find_game", lambda _: None)
+    service.read_now()
+    while next_event(events)["type"] != "read_failed":
+        pass
+    assert [message for message in heard.queue if message[0] == "read"] == []

@@ -1,7 +1,8 @@
-"""Join the trigger, the reader and the prices, and send what happens to the windows.
+"""Join the trigger, the reader, the prices and the history, and send what happens to the windows.
 
-Four kinds of thread meet here. The two trigger sources say when a screen opens, the reader reads it, the price worker downloads, and a clock thread
-closes forgotten screens and sends the status. `_lock` guards everything they share. `src/lib/types.ts` repeats the events, so change both together.
+Five kinds of thread meet here. The two trigger sources say when a screen opens, the reader reads it, the price worker downloads, the recorder saves
+the history, and a clock thread closes forgotten screens and sends the status. `_lock` guards everything they share. `src/lib/types.ts` repeats the
+events, so change both together.
 """
 
 import logging
@@ -27,6 +28,8 @@ from api.catalog.catalog import Item
 from api.catalog.match import Matcher
 from api.events import make_area
 from api.events import make_read_event
+from api.history.history import History
+from api.history.recorder import Recorder
 from api.layout.config import LOG_FILE
 from api.layout.config import read_config
 from api.layout.config import read_language
@@ -41,6 +44,7 @@ from api.prices.book import PriceBook
 from api.prices.worker import PriceWorker
 from api.store import settings as store
 from api.store.db import DB_NAME
+from api.store.db import REHEARSAL_DB_NAME
 from api.store.db import open_db
 from api.store.settings import Settings
 from api.trigger.debug_stream import DebugStream
@@ -119,6 +123,8 @@ class Service:
         self._screen = Screen()
         # The last screen that the windows were told about.
         self._number = 0
+        # When that screen opened, as a Unix time.
+        self._opened_at = 0.0
         # The read that is waiting or running. Setting it to anything else cancels the running one.
         self._job: Job | None = None
         self._job_ready = threading.Condition(self._lock)
@@ -147,6 +153,11 @@ class Service:
         self._stream = DebugStream(lambda: self._pid, lambda signal: self._on_signal(STREAM, signal))
         self._log_tail = LogTail(LOG_FILE, lambda signal: self._on_signal(LOG, signal))
         self._prices = PriceWorker(data_dir, book, lambda: self._screen.is_open, self._set_items)
+        # A rehearsal's rewards are not the player's.
+        history_path = data_dir / (REHEARSAL_DB_NAME if title else DB_NAME)
+        self._recorder = Recorder(history_path, title, self._tell_history)
+        # What the server asks for the History window.
+        self.history = History(history_path, self._recorder)
 
     def start(self) -> None:
         """Start every thread. They all end with the process."""
@@ -156,6 +167,7 @@ class Service:
         self._stream.start()
         self._log_tail.start()
         self._prices.start()
+        self._recorder.start()
 
     def stop(self) -> None:
         """Let go of the debug stream, so the next copy of the app can have it at once."""
@@ -170,13 +182,16 @@ class Service:
             now = time.monotonic()
             self._act(self._screen.hotkey(now), now, HOTKEY)
 
-    def note_shown(self, screen: int) -> None:
-        """Log how long the player waited.
+    def note_shown(self, screen: int, covers_pick: bool) -> None:
+        """Log how long the player waited, and tell the recorder when it cannot see the pick.
 
         Args:
             screen: The number of the screen whose prices are now visible.
+            covers_pick: Whether they lie over the corners that mark the pick.
         """
         with self._lock:
+            if covers_pick and screen == self._number:
+                self._recorder.on_covered(screen)
             # Prices that follow a moved window are shown again, and only the first time counts.
             if self._shown and screen == self._number and not self._reads[0]["shown_at"]:
                 self._reads[0]["shown_at"] = time.time()
@@ -238,6 +253,12 @@ class Service:
         with self._lock:
             return [self._describe_settings(), self._status()] + ([self._shown] if self._shown else [])
 
+    def _tell_history(self) -> None:
+        """Tell the windows that the history has changed. The recorder calls it on its own thread."""
+        with self._lock:
+            self._send({"type": "history_changed"})
+            self._send(self._status())
+
     def _set_items(self, items: list[Item]) -> None:
         """Switch to a new reward list.
 
@@ -282,9 +303,11 @@ class Service:
         if action is Action.HIDE:
             self._shown = None
             self._send({"type": "screen_closed", "screen": self._number})
+            self._recorder.on_closed(self._number)
             return
         if self._number != self._screen.number:
-            self._number = self._screen.number
+            self._recorder.on_closed(self._number)
+            self._number, self._opened_at = self._screen.number, time.time()
             self._shown = None
             self._send({"type": "screen_opened", "screen": self._number})
         if action is Action.READ:
@@ -339,6 +362,8 @@ class Service:
                 self._reads.appendleft(read)
                 self._shown, self._shown_area = event, event["window"]
                 self._send(event)
+                if event["type"] == "rewards_read":
+                    self._recorder.on_read(event, self._pid, self._opened_at)
                 self._send(self._status())
 
     def _read(self, engine: OcrEngine | None, job: Job) -> tuple[dict, Outcome]:
@@ -523,6 +548,7 @@ class Service:
             "fullscreen": "FULLSCREEN" in (self._window_mode() or ""),
             "language": self._language not in (None, "en"),
         }
+        run = self._recorder.totals
         found = [code for code, present in problems.items() if present]
         return {
             "type": "status",
@@ -541,5 +567,6 @@ class Service:
             },
             "problems": found + [self._prices.problem] * bool(self._prices.problem),
             "reads": [dict(read) for read in self._reads],
+            "run": {"platinum": run.platinum, "assumed": run.assumed} if run else None,
             "windows": WINDOWS,
         }
