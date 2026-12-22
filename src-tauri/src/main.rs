@@ -5,8 +5,8 @@
 
 mod sidecar;
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
 use tauri::image::Image;
@@ -21,37 +21,40 @@ use windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow;
 
 use sidecar::Api;
 
-/// Reads the reward screen on request. The windows show this name to the player.
-const HOTKEY: &str = "Ctrl+F8";
 /// The event that tells the overlay page that the hotkey was pressed.
 const READ_NOW: &str = "read-now";
+/// The event that tells every window which hotkey there is now.
+const HOTKEY_CHANGED: &str = "hotkey-changed";
 /// The names of the windows in `tauri.conf.json`.
 const MAIN: &str = "main";
 const EDITOR: &str = "editor";
 const HISTORY: &str = "history";
+const SETUP: &str = "setup";
 const OVERLAY: &str = "overlay";
 /// The windows that the main window's buttons open and close.
-const TOGGLED: [&str; 2] = [EDITOR, HISTORY];
+const TOGGLED: [&str; 3] = [EDITOR, HISTORY, SETUP];
 /// The name of the tray icon, and what it says while all is well.
 const TRAY: &str = "tray";
 const TOOLTIP: &str = "FissureLens";
 /// The tray icon with an amber dot, for when the player has to do something.
 const ALERT_ICON: Image<'_> = include_image!("../assets/icon/tray-alert.png");
 
-/// Set when another program already uses the hotkey.
+/// The hotkey as the windows show it.
+#[derive(Clone, Serialize)]
+struct Hotkey {
+    /// Its name, such as `Ctrl+F8`.
+    key: String,
+    /// Whether it is ours. It is not when another program uses it.
+    works: bool,
+}
+
+/// The hotkey that the player wants. There is none until the main window has read the settings.
 #[derive(Default)]
-struct HotkeyTaken(AtomicBool);
+struct WantedHotkey(Mutex<Option<Hotkey>>);
 
 /// Becomes true when the sidecar died too often and was not started again.
 #[derive(Default)]
 struct GivenUp(Arc<AtomicBool>);
-
-/// The hotkey as the windows show it.
-#[derive(Serialize)]
-struct Hotkey {
-    key: &'static str,
-    works: bool,
-}
 
 /// Tell a window where the sidecar listens and which token it expects.
 #[tauri::command]
@@ -61,11 +64,41 @@ fn get_api(api: State<'_, Api>) -> Api {
 
 /// Tell a window which hotkey to press, and whether it works.
 #[tauri::command]
-fn get_hotkey(hotkey_taken: State<'_, HotkeyTaken>) -> Hotkey {
-    Hotkey {
-        key: HOTKEY,
-        works: !hotkey_taken.0.load(Ordering::Relaxed),
+fn get_hotkey(wanted: State<'_, WantedHotkey>) -> Option<Hotkey> {
+    wanted.0.lock().unwrap().clone()
+}
+
+/// Make another key read the screen, and return whether it is ours. Without a key, the current one is off briefly while the player picks another.
+#[tauri::command]
+fn set_hotkey(
+    app: AppHandle,
+    wanted: State<'_, WantedHotkey>,
+    key: Option<String>,
+) -> tauri::Result<bool> {
+    let shortcuts = app.global_shortcut();
+    if let Err(error) = shortcuts.unregister_all() {
+        eprintln!("The hotkey could not be turned off: {error}");
     }
+    let Some(key) = key else {
+        return Ok(false);
+    };
+    let registered = shortcuts.on_shortcut(key.as_str(), |app, _, event| {
+        if event.state() == ShortcutState::Pressed {
+            let _ = app.emit_to(OVERLAY, READ_NOW, ());
+        }
+    });
+    if let Err(error) = &registered {
+        eprintln!("{key} could not be registered: {error}");
+    }
+    let works = registered.is_ok();
+    let mut current = wanted.0.lock().unwrap();
+    // A new key that is taken replaces nothing. The player then tries another one, or keeps the old one.
+    if works || current.as_ref().is_none_or(|old| old.key == key) {
+        let hotkey = Hotkey { key, works };
+        app.emit(HOTKEY_CHANGED, &hotkey)?;
+        *current = Some(hotkey);
+    }
+    Ok(works)
 }
 
 /// Tell a window without a connection whether it is worth waiting for the sidecar.
@@ -74,25 +107,35 @@ fn has_given_up(given_up: State<'_, GivenUp>) -> bool {
     given_up.0.load(Ordering::Relaxed)
 }
 
-/// Name the event that tells the main window whether one of its windows is open.
+/// Name the event that tells whether a window is open. The main window's buttons and the window itself listen to it.
 fn shown_event(label: &str) -> String {
     format!("{label}-shown")
 }
 
-/// Open the editor or the history, or close it when it is already open. Both are made hidden with the other windows, so they open at once.
+/// Find one of the windows that the main window opens.
+fn find_toggled(app: &AppHandle, label: &str) -> Option<WebviewWindow> {
+    TOGGLED
+        .contains(&label)
+        .then(|| app.get_webview_window(label))?
+}
+
+/// Open one of the main window's windows, or bring it to the front. All are made hidden when the app starts, so they open at once.
 #[tauri::command]
-fn toggle_window(app: AppHandle, label: &str) -> tauri::Result<()> {
-    if !TOGGLED.contains(&label) {
-        return Ok(());
-    }
-    let Some(window) = app.get_webview_window(label) else {
+fn open_window(app: AppHandle, label: &str) -> tauri::Result<()> {
+    let Some(window) = find_toggled(&app, label) else {
         return Ok(());
     };
-    if window.is_visible()? && !window.is_minimized()? {
-        return window.close();
-    }
     bring_up(&window);
-    app.emit_to(MAIN, &shown_event(label), true)
+    app.emit(&shown_event(label), true)
+}
+
+/// Open one of the main window's windows, or close it when it is already open.
+#[tauri::command]
+fn toggle_window(app: AppHandle, label: &str) -> tauri::Result<()> {
+    match find_toggled(&app, label) {
+        Some(window) if window.is_visible()? && !window.is_minimized()? => window.close(),
+        _ => open_window(app, label),
+    }
 }
 
 /// Mark the tray icon while the player has to do something, and say what. The main window decides that.
@@ -123,7 +166,7 @@ fn bring_up(window: &WebviewWindow) {
     }
 }
 
-/// Close the editor and the history. Closing them also tells the main window's buttons.
+/// Close every window but the main one. Closing them also tells the main window's buttons.
 fn close_toggled(app: &AppHandle) {
     for label in TOGGLED {
         if let Some(window) = app.get_webview_window(label) {
@@ -176,7 +219,7 @@ fn main() {
         }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
-        .manage(HotkeyTaken::default())
+        .manage(WantedHotkey::default())
         .setup(|app| {
             let api = Api::new()?;
             app.manage(api.clone());
@@ -185,15 +228,6 @@ fn main() {
             app.manage(given_up);
 
             add_tray(app.handle())?;
-            let registered = app.global_shortcut().on_shortcut(HOTKEY, |app, _, event| {
-                if event.state() == ShortcutState::Pressed {
-                    let _ = app.emit_to(OVERLAY, READ_NOW, ());
-                }
-            });
-            if let Err(error) = registered {
-                eprintln!("{HOTKEY} could not be registered: {error}");
-                app.state::<HotkeyTaken>().0.store(true, Ordering::Relaxed);
-            }
 
             // These come last, and `create` is off in `tauri.conf.json`. Tauri would make them before all of this, and their pages ask only once.
             for config in &app.config().app.windows {
@@ -212,7 +246,7 @@ fn main() {
                 if window.label() == MAIN {
                     close_toggled(window.app_handle());
                 } else if TOGGLED.contains(&window.label()) {
-                    let _ = window.emit_to(MAIN, &shown_event(window.label()), false);
+                    let _ = window.emit(&shown_event(window.label()), false);
                 }
             }
             // Minimizing has no event of its own. It arrives as a new size, also when the taskbar did it.
@@ -226,7 +260,9 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             get_api,
             get_hotkey,
+            set_hotkey,
             has_given_up,
+            open_window,
             toggle_window,
             set_alert
         ])

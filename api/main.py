@@ -14,6 +14,7 @@ import uvicorn
 from api.capture.window import use_physical_pixels
 from api.catalog.catalog import load_bundled
 from api.catalog.catalog import load_cached
+from api.keyboard import default_hotkey
 from api.log import start_log
 from api.prices.book import PriceBook
 from api.prices.worker import CACHE_FOLDER
@@ -44,7 +45,7 @@ if __name__ == "__main__":
     start_log(data_dir)
     log.info("Version %s started, watching the shell: %s", VERSION, watched)
     with closing(open_db(data_dir / DB_NAME)) as db:
-        book, settings = PriceBook.load(db), load_settings(db)
+        book, settings = PriceBook.load(db), load_settings(db, default_hotkey())
     cached = load_cached(data_dir / CACHE_FOLDER)
     items = cached.items if cached else load_bundled()
     # The downloads behind the list are large, and this block never ends.

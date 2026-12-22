@@ -27,22 +27,26 @@ interface Props {
     title: string
     /** The app's version, where it should show. */
     version?: string
-    /** Whether the window is always as tall as its content, so that the player can only change its width. */
+    /** Whether the window is always as tall as its content. */
     fit?: boolean
+    /** Whether the player can change the width of a window that fits its content. The page then remembers it, and shows the window once it has it. */
+    stretch?: boolean
     /** What is in the window. */
     children: ReactNode
 }
 
 /**
- * Make the sizer of a window that is as tall as its content and as wide as the player wants. The window never grows past the taskbar: it moves up for
+ * Make the sizer of a window that is as tall as its content. The window never grows past the taskbar: it moves up for
  * as long as it has to, and back down when it is small again, unless the player has moved it since.
  *
+ * @param stretch Whether the player can change its width.
  * @returns The sizer.
  */
-function makeSizer(): Sizer {
+function makeSizer(stretch: boolean): Sizer {
     const own = getCurrentWindow()
     // The size that we want. The page only hears about its real size a moment later.
-    const wanted = { width: Math.max(NARROWEST, Number(localStorage.getItem(WIDTH_KEY)) || window.innerWidth), height: window.innerHeight }
+    const kept = stretch ? Number(localStorage.getItem(WIDTH_KEY)) : 0
+    const wanted = { width: Math.max(NARROWEST, kept || window.innerWidth), height: window.innerHeight }
     /** Where the window stood before it had to move up, and where it went. */
     let moved: { from: number; to: number } | null = null
 
@@ -155,9 +159,9 @@ function Edge({ setWidth, keepWidth }: Pick<Sizer, "setWidth" | "keepWidth">) {
  *
  * @param props The title and the content.
  */
-export function Frame({ title, version, fit = false, children }: Props) {
+export function Frame({ title, version, fit = false, stretch = false, children }: Props) {
     const all = useRef<HTMLDivElement>(null)
-    const [sizer] = useState(makeSizer)
+    const [sizer] = useState(() => makeSizer(stretch))
 
     useEffect(() => {
         if (!fit || !all.current) {
@@ -167,7 +171,7 @@ export function Frame({ title, version, fit = false, children }: Props) {
         const element = all.current
         let fitted = 0
         // One after another, or an older height could win.
-        let fitting = sizer.open().catch(console.error)
+        let fitting = stretch ? sizer.open().catch(console.error) : Promise.resolve()
 
         /** Fit the window to its content. Windows forgets a size that a minimized window gets, so that one has to wait until it is back. */
         async function fitContent(): Promise<void> {
@@ -191,7 +195,7 @@ export function Frame({ title, version, fit = false, children }: Props) {
             observer.disconnect()
             void listening.then((stop) => stop())
         }
-    }, [fit, sizer])
+    }, [fit, stretch, sizer])
 
     return (
         <div ref={all} className={fit ? "app" : "app full"}>
@@ -211,7 +215,7 @@ export function Frame({ title, version, fit = false, children }: Props) {
                 </button>
             </header>
             <main>{children}</main>
-            {fit ? <Edge {...sizer} /> : null}
+            {stretch ? <Edge {...sizer} /> : null}
         </div>
     )
 }

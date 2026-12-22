@@ -2,6 +2,7 @@
 
 import type { Hotkey, Link } from "./api"
 import { countOf, formatClock } from "./format"
+import { sayKey } from "./hotkey"
 import type { PriceState, Problem, Read, ReadReason, StatusEvent } from "./types"
 
 /** How long a failed read stays worth a message. After that it only counts as history. */
@@ -35,16 +36,18 @@ export interface Step {
     state: "works" | "broken" | "waiting"
     /** The details. */
     text: string
-    /** The button for new prices, in the row that has one. */
-    refresh?: Refresh
+    /** The button, in the row that has one. */
+    button?: StepButton
 }
 
-/** The button that asks for new prices. */
-interface Refresh {
+/** A button in a step's row. */
+interface StepButton {
+    /** What a press leads to: new prices, or another hotkey. */
+    does: "refresh" | "change_hotkey"
     /** What it says. */
     label: string
-    /** What it does, or why it does nothing right now. */
-    title: string
+    /** What it does, or why it does nothing right now. Only for a button that needs more words. */
+    title?: string
     /** Whether it can be pressed. */
     ready: boolean
 }
@@ -155,7 +158,7 @@ export function describeRead(read: Read): { time: string; result: string } {
  * @returns One line.
  */
 export function describeFailureOnGame(reason: ReadReason, hotkey: Hotkey | null): string {
-    const retry = hotkey?.works && reason !== "no_reader" ? ` Press ${hotkey.key} to try again.` : ""
+    const retry = hotkey?.works && reason !== "no_reader" ? ` Press ${sayKey(hotkey.key)} to try again.` : ""
     return FAILED_ON_GAME[reason] + retry
 }
 
@@ -176,7 +179,7 @@ export function findMessages({ link, status, hotkey }: Health): Message[] {
     const last: Read | undefined = status.reads[0]
     const todo = problems.filter((problem) => !CALM.includes(problem)).map((problem) => PROBLEMS[problem])
     if (!hotkey.works) {
-        todo.push("{key} does not work, because another program uses it. Prices still show by themselves. To get the key back, close that program and start FissureLens again.")
+        todo.push("Another program uses {key}, so it does not work here. Prices still show by themselves. Pick another one in Checks.")
     }
     const failed = last?.reason && last.reward_screen && Date.now() / 1000 - last.at < FAILED_READ_S ? last.reason : null
     // Fullscreen mode explains a black picture, and the broken reader has its own message.
@@ -188,7 +191,7 @@ export function findMessages({ link, status, hotkey }: Health): Message[] {
         todo.push(NO_PRICES)
     }
     if (todo.length) {
-        return todo.map((text) => ({ text: text.replace("{key}", hotkey.key), tone: "act" }))
+        return todo.map((text) => ({ text: text.replace("{key}", sayKey(hotkey.key)), tone: "act" }))
     }
     if (calm) {
         return [{ text: PROBLEMS[calm], tone: "calm" }]
@@ -199,7 +202,7 @@ export function findMessages({ link, status, hotkey }: Health): Message[] {
     if (prices.left) {
         return [{ text: `Updating prices, ${prices.left} to go.`, tone: "fine" }]
     }
-    return [{ text: `Ready. Prices show by themselves when rewards appear. If they do not, press ${hotkey.key}.`, tone: "fine" }]
+    return [{ text: `Ready. Prices show by themselves when rewards appear. If they do not, press ${sayKey(hotkey.key)}.`, tone: "fine" }]
 }
 
 /**
@@ -288,10 +291,10 @@ function checkReading({ problems, reads }: StatusEvent, hotkey: Hotkey): Step {
         return { name, state: "works", text: `Read ${last.count - last.unsure} of ${countOf(last.count, "name")} in ${last.total_ms} ms.${unsure}` }
     }
     if (!last.reward_screen) {
-        return { name, state: "waiting", text: `${hotkey.key} was pressed, but there was no reward screen to read. ${FAILED_READS[last.reason]}.` }
+        return { name, state: "waiting", text: `You pressed ${sayKey(hotkey.key)}, but there was no reward screen to read. ${FAILED_READS[last.reason]}.` }
     }
     const looked = last.reason === "no_rewards" ? `Looked ${countOf(last.tries, "time")} in ${Math.round(last.total_ms / 1000)} seconds. ` : ""
-    return { name, state: "broken", text: looked + FAILED[last.reason].replace("{key}", hotkey.key) }
+    return { name, state: "broken", text: looked + FAILED[last.reason].replace("{key}", sayKey(hotkey.key)) }
 }
 
 /**
@@ -301,8 +304,8 @@ function checkReading({ problems, reads }: StatusEvent, hotkey: Hotkey): Step {
  * @returns The step.
  */
 function checkPrices({ problems, prices }: StatusEvent): Step {
-    const refresh = { label: prices.refresh === "running" ? "Updating" : "Refresh", title: REFRESH[prices.refresh], ready: prices.refresh === "ready" }
-    const step = { name: "Prices", refresh }
+    const button = { does: "refresh" as const, label: prices.refresh === "running" ? "Updating" : "Refresh", title: REFRESH[prices.refresh], ready: prices.refresh === "ready" }
+    const step = { name: "Prices", button }
     const problem = problems.find((each) => CALM.includes(each))
     if (problem) {
         return prices.have ? { ...step, state: "waiting", text: `${describePrices(prices)}. ${PROBLEMS[problem]}` } : { ...step, state: "broken", text: NO_PRICES }
@@ -346,18 +349,29 @@ function checkOverlay({ problems, reads }: StatusEvent): Step {
 }
 
 /**
- * Go through the five steps between a reward screen and its prices.
+ * Check the key that reads the screen.
+ *
+ * @param hotkey The key.
+ * @returns The step.
+ */
+function checkHotkey({ key, works }: Hotkey): Step {
+    const text = works ? `Press ${sayKey(key)} to read the screen at once.` : `Another program uses ${sayKey(key)}, so it does not work here.`
+    return { name: "Hotkey", state: works ? "works" : "broken", text, button: { does: "change_hotkey", label: "Change", ready: true } }
+}
+
+/**
+ * Go through the five steps between a reward screen and its prices, and the hotkey.
  *
  * @param health What is known.
  * @returns The steps in order.
  */
 export function findSteps({ link, status, hotkey }: Health): Step[] {
     if (link === "up" && status && hotkey) {
-        return [checkGame(status), checkTrigger(status), checkReading(status, hotkey), checkPrices(status), checkOverlay(status)]
+        return [checkGame(status), checkTrigger(status), checkReading(status, hotkey), checkPrices(status), checkOverlay(status), checkHotkey(hotkey)]
     }
     const dead = link === "gone" || link === "silent"
     const text = dead ? "Not known while the reader is stopped." : "Starting..."
-    return ["Warframe", "Reward screen", "Reading", "Prices", "Overlay"].map((name) =>
+    return ["Warframe", "Reward screen", "Reading", "Prices", "Overlay", "Hotkey"].map((name) =>
         dead && name === "Reading" ? { name, state: "broken", text: link === "gone" ? GONE : SILENT } : { name, state: "waiting", text },
     )
 }
@@ -377,4 +391,35 @@ export function describeDetails(version: string, health: Health): string {
         ...findSteps(health).map(({ name, state, text }) => `${name}: ${state}. ${text}`),
         ...(reads.length ? ["Last reads:", ...reads.map(({ time, result }) => `  ${time}  ${result}`)] : []),
     ].join("\n")
+}
+
+/**
+ * Go through what the game has to look like for the overlay to work. The setup shows this.
+ *
+ * @param health What is known.
+ * @returns The steps in order. There is only one until the game runs.
+ */
+export function checkSetup({ link, status }: Health): Step[] {
+    const game = "Warframe"
+    if (link === "gone" || link === "silent") {
+        return [{ name: game, state: "broken", text: link === "gone" ? GONE : SILENT }]
+    }
+    if (link === "starting" || !status) {
+        return [{ name: game, state: "waiting", text: "Starting..." }]
+    }
+    const { area, problems, window_mode: mode, hud_scale: hud } = status
+    if (!area) {
+        return [{ name: game, state: "waiting", text: "Not running yet. Start it now and this fills in by itself, or go on without it." }]
+    }
+    const fullscreen = problems.includes("fullscreen")
+    return [
+        { name: game, state: "works", text: `Found, ${area.width} x ${area.height}.` },
+        {
+            name: "Display mode",
+            state: fullscreen ? "broken" : mode ? "works" : "waiting",
+            text: fullscreen ? "Fullscreen hides the prices. In Warframe, set the display mode to Borderless or Windowed." : mode ? `${describeMode(mode)}.` : "Not known yet.",
+        },
+        { name: "HUD scale", state: "works", text: `${Math.round(hud * 100)}%.` },
+        problems.includes("language") ? { name: "Language", state: "broken", text: PROBLEMS.language } : { name: "Language", state: "works", text: "English." },
+    ]
 }

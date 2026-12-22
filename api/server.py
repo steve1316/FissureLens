@@ -25,7 +25,8 @@ from pydantic import field_validator
 
 from api.layout.fit import MAX_REWARDS
 from api.service import Service
-from api.store.settings import Settings
+from api.store.settings import MAX_HOTKEY
+from api.store.settings import MAX_VERSION
 
 # Where the windows load their pages from: the development server, and the built app.
 PAGE_ORIGINS = ("http://localhost:1420", "http://tauri.localhost")
@@ -49,6 +50,17 @@ class NewSettings(BaseModel):
     best_rule: Literal["platinum", "ducats"]
     # The overlay's look, which only `src/overlay/look.ts` understands.
     overlay: dict
+
+
+class NewChoices(BaseModel):
+    """What the setup and the main window send. Only the values that change are in it."""
+
+    # The key that reads the screen.
+    hotkey: str | None = Field(None, min_length=1, max_length=MAX_HOTKEY)
+    # Whether the player has been through the setup.
+    setup_done: bool | None = None
+    # The version whose news the player has seen.
+    seen_version: str | None = Field(None, max_length=MAX_VERSION)
 
 
 class Sample(BaseModel):
@@ -209,12 +221,21 @@ def create_app(service: Service, hub: Hub, token: str) -> FastAPI:
 
     @app.post("/settings", dependencies=[Depends(check_token)])
     def save_settings(body: NewSettings) -> None:
-        """Save what the player chose.
+        """Save what the player chose in the editor.
 
         Args:
-            body: All settings, because they replace the old ones.
+            body: The editor's settings.
         """
-        service.save_settings(Settings(**body.model_dump()))
+        service.save_settings(body.model_dump())
+
+    @app.post("/choices", dependencies=[Depends(check_token)])
+    def save_choices(body: NewChoices) -> None:
+        """Save what the player chose outside the editor.
+
+        Args:
+            body: The values that change.
+        """
+        service.save_settings(body.model_dump(exclude_none=True))
 
     @app.post("/refresh", dependencies=[Depends(check_token)])
     def refresh() -> None:

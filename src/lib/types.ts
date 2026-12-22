@@ -222,8 +222,18 @@ export interface ScreenClosedEvent {
     screen: number
 }
 
+/** What the player chose outside the editor. */
+export interface Choices {
+    /** The key that reads the screen, such as `Ctrl+F8`. */
+    hotkey: string
+    /** Whether the player has been through the first setup, or skipped it. */
+    setup_done: boolean
+    /** The version whose news the player has seen, or empty when there was none yet. */
+    seen_version: string
+}
+
 /** What the player chose. Sent on every new connection and after every save. */
-export interface SettingsEvent {
+export interface SettingsEvent extends Choices {
     /** Tells the events apart. */
     type: "settings"
     /** What makes a reward the best one. */

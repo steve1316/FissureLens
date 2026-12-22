@@ -3,6 +3,7 @@ import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import type { AppSettings } from "../lib/api"
+import type { SettingsEvent } from "../lib/types"
 import { defaultLook, makeDocument } from "../overlay/look"
 import { type SettingsStore, useSettings } from "./useSettings"
 
@@ -31,13 +32,23 @@ function sized(size: number): AppSettings {
     return { bestRule: "platinum", look: { ...defaultLook(), size } }
 }
 
+/**
+ * Make the event that carries the saved copy.
+ *
+ * @param settings What was saved.
+ * @returns The event.
+ */
+function savedAs({ bestRule, look }: AppSettings): SettingsEvent {
+    return { type: "settings", best_rule: bestRule, overlay: makeDocument(look), hotkey: "Ctrl+F8", setup_done: true, seen_version: "" }
+}
+
 beforeEach(async () => {
     vi.useFakeTimers()
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
     postSettings.mockReset().mockResolvedValue(true)
     const root = createRoot(document.createElement("div"))
     await act(async () => root.render(<Probe />))
-    act(() => store.receive({ type: "settings", best_rule: "ducats", overlay: makeDocument(sized(90).look) }))
+    act(() => store.receive(savedAs({ ...sized(90), bestRule: "ducats" })))
     unmount = () => act(() => root.unmount())
 })
 
@@ -50,7 +61,7 @@ afterEach(() => {
 test("the saved copy counts only once", () => {
     expect(store.settings).toEqual({ ...sized(90), bestRule: "ducats" })
     act(() => store.change(sized(120)))
-    act(() => store.receive({ type: "settings", best_rule: "ducats", overlay: makeDocument(sized(90).look) }))
+    act(() => store.receive(savedAs({ ...sized(90), bestRule: "ducats" })))
     expect(store.settings).toEqual(sized(120))
 })
 

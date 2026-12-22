@@ -39,8 +39,8 @@ export interface SettingsStore {
 }
 
 /**
- * Keep the settings. This window is the only one that writes them. It reads the saved copy once and knows best from then on, so an older copy from a
- * restarted sidecar never replaces the player's work.
+ * Keep the look and the best pick rule. This window is the only one that writes them. It reads the saved copy once and knows best from then on, so
+ * an older copy from a restarted sidecar never replaces the player's work.
  *
  * @param connected Whether there is a connection to the sidecar.
  * @returns The settings and how to change them.

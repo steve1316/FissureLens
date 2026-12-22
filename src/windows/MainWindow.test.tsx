@@ -9,9 +9,14 @@ const shell = vi.hoisted(() => ({
     invoke: vi.fn(),
     listeners: new Map<string, (event: { payload: boolean }) => void>(),
     run: null as { platinum: number; assumed: number } | null,
+    emitTo: vi.fn(),
+    setHotkey: vi.fn(),
+    receive: (_event: object): void => undefined,
 }))
+vi.mock("@tauri-apps/api/event", () => ({ emitTo: shell.emitTo }))
 vi.mock("@tauri-apps/api/core", () => ({ invoke: shell.invoke }))
 vi.mock("@tauri-apps/api/window", () => ({
+    Window: { getByLabel: () => Promise.resolve(null) },
     getCurrentWindow: () => ({
         listen: (name: string, handler: (event: { payload: boolean }) => void) => {
             shell.listeners.set(name, handler)
@@ -19,7 +24,14 @@ vi.mock("@tauri-apps/api/window", () => ({
         },
     }),
 }))
-vi.mock("../lib/api", () => ({ useVersion: () => "1.0.0", useHealth: () => ({ link: "up", status: { run: shell.run, reads: [] }, hotkey: null }) }))
+vi.mock("../lib/api", () => ({
+    useVersion: () => "1.0.0",
+    setHotkey: shell.setHotkey,
+    useHealth: (onEvent: (event: object) => void) => {
+        shell.receive = onEvent
+        return { link: "up", status: { run: shell.run, reads: [] }, hotkey: null }
+    },
+}))
 vi.mock("../lib/health", () => ({ describePrices: () => "-", describeLastRead: () => "-", findAlert: () => null, findMessages: () => [{ tone: "good", text: "Ready." }] }))
 vi.mock("./Checks", () => ({ Checks: () => null }))
 vi.mock("./Frame", () => ({ Frame: ({ children }: { children: ReactNode }) => children }))
@@ -54,6 +66,23 @@ test("each button opens its window and follows what the shell says about it", as
     expect(pressed()).toEqual(["false", "true"])
     act(() => shell.listeners.get("history-shown")!({ payload: false }))
     expect(pressed()).toEqual(["false", "false"])
+})
+
+test("the first settings turn the hotkey on and open the setup, and later ones do neither", async () => {
+    const settings = { type: "settings", hotkey: "Ctrl+F7", setup_done: false }
+    await act(async () => shell.receive(settings))
+    expect(shell.setHotkey).toHaveBeenCalledExactlyOnceWith("Ctrl+F7")
+    expect(shell.emitTo).toHaveBeenCalledExactlyOnceWith("setup", "setup-part", "all")
+    expect(shell.invoke).toHaveBeenLastCalledWith("open_window", { label: "setup" })
+    await act(async () => shell.receive({ ...settings, hotkey: "F6" }))
+    expect(shell.setHotkey).toHaveBeenCalledOnce()
+    expect(shell.emitTo).toHaveBeenCalledOnce()
+})
+
+test("the setup stays closed once it is done", async () => {
+    await act(async () => shell.receive({ type: "settings", hotkey: "Ctrl+F7", setup_done: true }))
+    expect(shell.setHotkey).toHaveBeenCalledOnce()
+    expect(shell.emitTo).not.toHaveBeenCalled()
 })
 
 test("the running game's rewards say how much is assumed", async () => {
