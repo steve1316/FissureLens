@@ -116,7 +116,7 @@ export function defaultLook(): Look {
         align: "left",
         platinum: "left",
         size: 100,
-        opacity: 88,
+        opacity: 75,
         bestColor: "#45c4f5",
         cardColor: "#080d15",
     }
