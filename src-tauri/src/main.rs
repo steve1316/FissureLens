@@ -119,6 +119,15 @@ fn bring_up(window: &WebviewWindow) {
     let _ = window.set_focus();
 }
 
+/// Close the editor and the history. Closing them also tells the main window's buttons.
+fn close_toggled(app: &AppHandle) {
+    for label in TOGGLED {
+        if let Some(window) = app.get_webview_window(label) {
+            let _ = window.close();
+        }
+    }
+}
+
 /// Bring the main window to the front.
 fn show_main(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(MAIN) {
@@ -191,15 +200,24 @@ fn main() {
             }
             Ok(())
         })
-        .on_window_event(|window, event| {
+        .on_window_event(|window, event| match event {
             // Closing a window only hides it. The app stays in the tray, and the editor keeps its undo steps.
-            if let WindowEvent::CloseRequested { api, .. } = event {
+            WindowEvent::CloseRequested { api, .. } => {
                 api.prevent_close();
                 let _ = window.hide();
-                if TOGGLED.contains(&window.label()) {
+                if window.label() == MAIN {
+                    close_toggled(window.app_handle());
+                } else if TOGGLED.contains(&window.label()) {
                     let _ = window.emit_to(MAIN, &shown_event(window.label()), false);
                 }
             }
+            // Minimizing has no event of its own. It arrives as a new size, also when the taskbar did it.
+            WindowEvent::Resized(_)
+                if window.label() == MAIN && window.is_minimized().unwrap_or(false) =>
+            {
+                close_toggled(window.app_handle())
+            }
+            _ => {}
         })
         .invoke_handler(tauri::generate_handler![
             get_api,
