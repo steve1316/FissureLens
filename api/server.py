@@ -7,6 +7,7 @@ import asyncio
 import secrets
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Annotated
 from typing import Literal
 
@@ -20,6 +21,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from pydantic import Field
+from pydantic import field_validator
 
 from api.layout.fit import MAX_REWARDS
 from api.service import Service
@@ -36,6 +38,8 @@ class Shown(BaseModel):
 
     # The screen's number, from its `rewards_read` event.
     screen: int
+    # Whether they lie over the corners that mark the pick.
+    covers_pick: bool
 
 
 class NewSettings(BaseModel):
@@ -52,6 +56,42 @@ class Sample(BaseModel):
 
     # How many rewards to pretend.
     count: int = Field(ge=1, le=MAX_REWARDS)
+
+
+class Pick(BaseModel):
+    """What the History window sends when the player corrects a pick."""
+
+    # The screen's id, from `GET /history/runs/{id}`.
+    screen: int
+    # The reward's place from the left, starting at 0.
+    position: int = Field(ge=0, lt=MAX_REWARDS)
+
+
+class Export(BaseModel):
+    """What the History window sends to save the history as a file."""
+
+    # Where to, from the Save dialog. Only a full path to a CSV file is allowed.
+    path: Path
+    # A run to leave out.
+    without: int | None = None
+
+    @field_validator("path")
+    @classmethod
+    def check_path(cls, path: Path) -> Path:
+        """Refuse anything that is not a CSV file.
+
+        Args:
+            path: What was sent.
+
+        Returns:
+            The same path.
+
+        Raises:
+            ValueError: If it has another ending, or does not say which folder.
+        """
+        if path.suffix.lower() != ".csv" or not path.is_absolute():
+            raise ValueError("not a full path to a .csv file")
+        return path
 
 
 class Hub:
@@ -151,7 +191,7 @@ def create_app(service: Service, hub: Hub, token: str) -> FastAPI:
         service.stop()
 
     app = FastAPI(lifespan=run_service, docs_url=None, redoc_url=None, openapi_url=None)
-    app.add_middleware(CORSMiddleware, allow_origins=PAGE_ORIGINS, allow_methods=["POST"], allow_headers=["Authorization", "Content-Type"])
+    app.add_middleware(CORSMiddleware, allow_origins=PAGE_ORIGINS, allow_methods=["GET", "POST", "DELETE"], allow_headers=["Authorization", "Content-Type"])
 
     @app.post("/read", dependencies=[Depends(check_token)])
     def read() -> None:
@@ -165,7 +205,7 @@ def create_app(service: Service, hub: Hub, token: str) -> FastAPI:
         Args:
             body: Which screen.
         """
-        service.note_shown(body.screen)
+        service.note_shown(body.screen, body.covers_pick)
 
     @app.post("/settings", dependencies=[Depends(check_token)])
     def save_settings(body: NewSettings) -> None:
@@ -192,6 +232,78 @@ def create_app(service: Service, hub: Hub, token: str) -> FastAPI:
             Whether the prices are on the game.
         """
         return service.show_sample(body.count)
+
+    @app.get("/history", dependencies=[Depends(check_token)])
+    def history(without: int | None = None) -> dict:
+        """Send every run and the totals.
+
+        Args:
+            without: A run to leave out.
+
+        Returns:
+            The runs without their screens, and the totals for today, this week and all time.
+        """
+        return service.history.overview(without)
+
+    @app.get("/history/runs/{run_id}", dependencies=[Depends(check_token)])
+    def history_run(run_id: int) -> dict:
+        """Send one run's reward screens.
+
+        Args:
+            run_id: The run.
+
+        Returns:
+            Its `screens`, newest first.
+
+        Raises:
+            HTTPException: If there is no such run.
+        """
+        screens = service.history.screens(run_id)
+        if screens is None:
+            raise HTTPException(404)
+        return {"screens": screens}
+
+    @app.post("/history/pick", dependencies=[Depends(check_token)], status_code=204)
+    def set_pick(body: Pick) -> None:
+        """Save which reward the player says they picked.
+
+        Args:
+            body: The screen and the reward.
+
+        Raises:
+            HTTPException: If there is no such reward.
+        """
+        if not service.history.set_pick(body.screen, body.position):
+            raise HTTPException(404)
+
+    @app.delete("/history/runs/{run_id}", dependencies=[Depends(check_token)], status_code=204)
+    def delete_run(run_id: int, clicked_at: float) -> None:
+        """Delete a run for good.
+
+        Args:
+            run_id: The run.
+            clicked_at: When the player clicked on delete, as a Unix time. Later screens stay.
+
+        Raises:
+            HTTPException: If there is no such run.
+        """
+        if not service.history.delete_run(run_id, clicked_at):
+            raise HTTPException(404)
+
+    @app.post("/history/export", dependencies=[Depends(check_token)], status_code=204)
+    def export_history(body: Export) -> None:
+        """Save the whole history as a CSV file.
+
+        Args:
+            body: Where to.
+
+        Raises:
+            HTTPException: If the file cannot be written.
+        """
+        try:
+            service.history.export(body.path, body.without)
+        except OSError as error:
+            raise HTTPException(500, error.strerror) from error
 
     @app.get("/pictures/{name}")
     def picture(name: str, token: str = "") -> FileResponse:

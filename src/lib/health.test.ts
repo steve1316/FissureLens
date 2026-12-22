@@ -16,6 +16,7 @@ const STATUS: StatusEvent = {
     prices: PRICES,
     problems: [],
     reads: [READ],
+    run: null,
     windows: "Windows 10 (build 19045)",
 }
 
