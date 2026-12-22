@@ -8,12 +8,14 @@ import pytest
 from api.layout.config import GameConfig
 from api.layout.config import read_config
 from api.layout.fit import BOTTOM_LINE
+from api.layout.fit import CARD_PITCH
 from api.layout.fit import TOP_LINE
 from api.layout.fit import Box
 from api.layout.fit import Layout
 from api.layout.fit import Window
 from api.layout.fit import fit_layout
 from api.layout.fit import slot_offset
+from api.layout.fit import split_merged
 
 WINDOW = Window(1920, 1080)
 
@@ -73,6 +75,44 @@ def test_fit_lone_title_at_80_percent(centers: list[tuple[float, float]]) -> Non
     layout = fit_layout([box_at(x, y) for x, y in centers], WINDOW, 1.0)
     assert layout.count == 1
     assert layout.scale == pytest.approx(0.8, rel=0.04)
+
+
+def wide_box(left: float, right: float, y: float) -> Box:
+    """Make a text box with exact sides.
+
+    Args:
+        left: Its left edge in units right of the window's middle.
+        right: Its right edge, counted the same way.
+        y: Its center in units above the window's middle.
+
+    Returns:
+        The box in window pixels.
+    """
+    return Box(960 + left, 540 - y - 12, 960 + right, 540 - y + 12)
+
+
+@pytest.mark.parametrize("guess", [0.9, 1.0])
+def test_fit_joined_titles(guess: float) -> None:
+    """Two long titles that were found as one box still count as two cards.
+
+    Args:
+        guess: The HUD scale from the config.
+    """
+    layout = fit_layout([box_at(-CARD_PITCH, BOTTOM_LINE), wide_box(-106, 360, BOTTOM_LINE)], WINDOW, guess)
+    assert (layout.count, layout.scale) == (3, pytest.approx(1.0, abs=0.03))
+
+
+def test_split_joined_titles() -> None:
+    """A joined box is cut where the cards meet, and a single title stays whole."""
+    boxes = [box_at(-CARD_PITCH, BOTTOM_LINE), wide_box(-106, 360, BOTTOM_LINE)]
+    parts = split_merged(boxes, Layout(1.0, 3), WINDOW)
+    assert [(box.left - 960, box.right - 960) for box in parts] == [(-302, -182), (-106, CARD_PITCH / 2), (CARD_PITCH / 2, 360)]
+
+
+def test_fit_rarity_bar_is_not_two_titles() -> None:
+    """The bar below a lone title is as wide as its card. At half the scale it sits where titles go, and it must not count as two of them."""
+    layout = fit_layout([wide_box(-117, 118, 94.5), wide_box(-126, 117, 51.5)], WINDOW, 1.0)
+    assert (layout.count, layout.scale) == (1, pytest.approx(1.0, abs=0.03))
 
 
 def test_fit_no_boxes() -> None:
