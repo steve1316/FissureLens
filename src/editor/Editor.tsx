@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { PROBLEMS } from "../lib/health"
 import type { StatusEvent } from "../lib/types"
-import { type Align, type BestRule, type LayoutName, type Look, OPACITY, type PlatinumSide, SIZE, arrange, defaultLook } from "../overlay/look"
+import { type Align, type BestRule, LAYOUTS, type Look, OPACITY, type PlatinumSide, SIZE, arrange, defaultLook } from "../overlay/look"
 import { SMALL_TEXT, findCovered, panelEdge } from "../overlay/place"
 import { LineList, type Order } from "./LineList"
 import { Preview } from "./Preview"
@@ -16,12 +16,6 @@ const READABLE = 11
 /** Good colors for the best card. The first one is ours. */
 const SWATCHES = ["#45c4f5", "#ffc861", "#7ee08a", "#ff8fa3", "#c9a7ff", "#f2f6fa"]
 
-/** The layouts and their names. */
-const LAYOUTS: [LayoutName, string][] = [
-    ["stacked", "Stacked"],
-    ["one_line", "One line"],
-    ["panel", "One panel"],
-]
 /** The sides for the text and their names. */
 const ALIGNS: [Align, string][] = [
     ["left", "Left"],

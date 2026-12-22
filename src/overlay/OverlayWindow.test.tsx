@@ -2,7 +2,7 @@
 import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
-import type { ApiEvent, RewardsReadEvent } from "../lib/types"
+import type { ApiEvent, RewardsReadEvent, SettingsEvent } from "../lib/types"
 import { OverlayWindow } from "./OverlayWindow"
 import { defaultLook, makeDocument } from "./look"
 import { HIDE_SAMPLE, SAMPLE_MS } from "./sample"
@@ -20,6 +20,7 @@ const overlay = vi.hoisted(() => ({
         return Promise.resolve(() => undefined)
     },
 }))
+vi.mock("@tauri-apps/api/event", () => ({ listen: () => Promise.resolve(() => undefined) }))
 vi.mock("@tauri-apps/api/webviewWindow", () => ({ getCurrentWebviewWindow: () => overlay }))
 const ANSWERS: Record<string, unknown> = { get_api: { port: 1, token: "token" }, get_hotkey: { key: "Ctrl+F8", works: true }, has_given_up: false }
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (command: string) => Promise.resolve(ANSWERS[command]) }))
@@ -33,6 +34,7 @@ const PRICES: RewardsReadEvent = {
     cards: [{ left: 100, top: 200, width: 320, height: 320, name: "Lex Prime Barrel", platinum: 12, ducats: 45, volume: 64, note: null, vaulted: false, best: true }],
 }
 
+const SETTINGS: SettingsEvent = { type: "settings", best_rule: "platinum", overlay: null, hotkey: "Ctrl+F8", setup_done: true, seen_version: "" }
 const SAMPLE: ApiEvent = { type: "sample", count: 4, window: PRICES.window, scale: 1.33 }
 
 /** The connection that the window opened last. */
@@ -103,7 +105,7 @@ test("the sidecar hears whether the prices lie over the corner that marks the pi
         [defaultLook(), false],
         [high, true],
     ] as const) {
-        await send({ type: "settings", best_rule: "platinum", overlay: makeDocument(look) })
+        await send({ ...SETTINGS, overlay: makeDocument(look) })
         await send(PRICES)
         await vi.waitFor(() => expect(fetch).toHaveBeenLastCalledWith(expect.stringContaining("/shown"), expect.objectContaining({ body: JSON.stringify({ screen: 1, covers_pick }) })))
     }
@@ -119,10 +121,10 @@ test("a lost connection takes the prices away", async () => {
 test("new settings change the prices that are on the game", async () => {
     await send(PRICES)
     expect(document.querySelector(".stacked")).not.toBeNull()
-    await send({ type: "settings", best_rule: "platinum", overlay: makeDocument({ ...defaultLook(), layout: "panel" }) })
+    await send({ ...SETTINGS, overlay: makeDocument({ ...defaultLook(), layout: "panel" }) })
     expect(document.querySelector(".panel")).not.toBeNull()
     expect(document.body.textContent).toContain("64 sold")
-    await send({ type: "settings", best_rule: "platinum", overlay: { version: 1, look: "damaged" } })
+    await send({ ...SETTINGS, overlay: { version: 1, look: "damaged" } })
     expect(document.querySelector(".stacked")).not.toBeNull()
 })
 

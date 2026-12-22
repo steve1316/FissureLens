@@ -2,10 +2,11 @@
 
 import { getVersion } from "@tauri-apps/api/app"
 import { invoke } from "@tauri-apps/api/core"
+import { listen } from "@tauri-apps/api/event"
 import { useEffect, useEffectEvent, useState } from "react"
 import { type BestRule, type Look, makeDocument } from "../overlay/look"
 import type { Health } from "./health"
-import type { ApiEvent, HistoryOverview, RewardScreen, StatusEvent } from "./types"
+import type { ApiEvent, Choices, HistoryOverview, RewardScreen, StatusEvent } from "./types"
 
 /** How long to wait before connecting again. The sidecar needs a few seconds to start. */
 const RETRY_MS = 1000
@@ -116,6 +117,16 @@ export async function postShown(screen: number, coversPick: boolean): Promise<vo
  */
 export async function postSettings({ bestRule, look }: AppSettings): Promise<boolean> {
     return (await post("/settings", { best_rule: bestRule, overlay: makeDocument(look) })) !== null
+}
+
+/**
+ * Save what the player chose outside the editor. The sidecar then tells every window.
+ *
+ * @param changes The new values. Everything else stays as it is.
+ * @returns Whether they are saved.
+ */
+export async function postChoices(changes: Partial<Choices>): Promise<boolean> {
+    return (await post("/choices", changes)) !== null
 }
 
 /**
@@ -256,15 +267,28 @@ export function useEvents(onEvent: (event: ApiEvent) => void): Link {
 }
 
 /**
- * Ask the shell for the key that reads the screen.
+ * Make another key read the screen.
  *
- * @returns The key, or null before the answer is there.
+ * @param key The key, such as `Ctrl+F8`. Null turns the current one off for a moment, while the player picks another one.
+ * @returns Whether the key is ours now. When it is not, no key is on until the next call.
+ */
+export function setHotkey(key: string | null): Promise<boolean> {
+    return invoke<boolean>("set_hotkey", { key })
+}
+
+/**
+ * Keep up with the key that reads the screen.
+ *
+ * @returns The key, or null before the main window has told the shell which one the player wants.
  */
 export function useHotkey(): Hotkey | null {
-    const [hotkey, setHotkey] = useState<Hotkey | null>(null)
+    const [hotkey, setCurrent] = useState<Hotkey | null>(null)
 
     useEffect(() => {
-        void invoke<Hotkey>("get_hotkey").then(setHotkey)
+        const listening = listen<Hotkey>("hotkey-changed", (event) => setCurrent(event.payload))
+        // Asked after listening, so no change gets lost. A change that came first is newer than the answer.
+        void listening.then(() => invoke<Hotkey | null>("get_hotkey")).then((answer) => setCurrent((current) => current ?? answer))
+        return () => void listening.then((stop) => stop())
     }, [])
 
     return hotkey

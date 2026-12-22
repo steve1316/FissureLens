@@ -33,7 +33,7 @@ html:has(.app) {
     background: #17191d;
 }
 
-/* The window follows its content a moment later, and a scroll bar must not flash up in between. `taller` is for content that the screen cannot hold. */
+/* The window follows its content a moment later, and a scroll bar must not flash up in between. `taller` is for content the screen cannot hold. */
 html:has(.app):not(.taller) {
     overflow: hidden;
 }
@@ -267,17 +267,19 @@ html:has(.app):not(.taller) {
     font-size: 13px;
 }
 
-.app .checks p {
+.app .checks p,
+.app .steps p {
     margin: 0;
 }
 
-.app .checks ol {
+.app .steps {
     margin: 0;
     padding: 0;
+    font-size: 13px;
     list-style: none;
 }
 
-.app .checks li {
+.app .steps li {
     display: grid;
     grid-template-columns: 18px 92px 1fr;
     gap: 8px;
@@ -285,12 +287,12 @@ html:has(.app):not(.taller) {
     border-bottom: 1px solid var(--line);
 }
 
-/* Only the row with a button gives up the room for it. */
-.app .checks li:has(button) {
+/* Only rows with a button give up the room for it. */
+.app .steps li:has(button) {
     grid-template-columns: 18px 92px 1fr auto;
 }
 
-.app .checks li button {
+.app .steps li button {
     align-self: center;
     min-width: 76px;
     padding: 2px 9px;
@@ -347,6 +349,10 @@ html:has(.app):not(.taller) {
     align-items: center;
     gap: 10px;
     margin-top: 12px;
+}
+
+.app .copy .hint {
+    margin-right: auto;
 }
 
 .app .checks pre {

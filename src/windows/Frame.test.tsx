@@ -59,6 +59,11 @@ afterEach(() => {
     vi.unstubAllGlobals()
 })
 
+test("only the main window shows itself", async () => {
+    await vi.waitFor(() => expect(own.setSize).toHaveBeenCalled())
+    expect(own.show).not.toHaveBeenCalled()
+})
+
 test("the window is as tall as its content", async () => {
     await vi.waitFor(() => expect(own.setSize).toHaveBeenLastCalledWith(expect.objectContaining({ height: 147 })))
     height = 200

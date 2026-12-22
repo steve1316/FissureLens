@@ -1,13 +1,8 @@
 import { useState } from "react"
 import { postRefresh } from "../lib/api"
-import { type Health, type Step, describeDetails, describeRead, findSteps } from "../lib/health"
-
-/** What each state looks like, and its name for screen readers. */
-const MARKS: Record<Step["state"], [string, string]> = {
-    works: ["✓", "Works"],
-    broken: ["!", "Broken"],
-    waiting: ["–", "Waiting"],
-}
+import { type Health, describeDetails, describeRead, findSteps } from "../lib/health"
+import type { SetupPart } from "../setup/events"
+import { Steps } from "./Steps"
 
 /** What the last press on Copy details did. */
 interface Copied {
@@ -23,15 +18,17 @@ interface Props {
     health: Health
     /** The app's version, for the copied text. */
     version: string
+    /** Called with the part of the setup to open. */
+    onSetup: (part: SetupPart) => void
 }
 
 /**
- * The part of the main window that the Checks button opens: the five steps between a reward screen and its prices, and the last reads. The first
- * broken step tells the player where to look.
+ * The part of the main window that the Checks button opens: the steps between a reward screen and its prices, the hotkey and the last reads. The
+ * first broken step tells the player where to look.
  *
  * @param props What is known.
  */
-export function Checks({ health, version }: Props) {
+export function Checks({ health, version, onSetup }: Props) {
     const [copied, setCopied] = useState<Copied | null>(null)
     const reads = health.status?.reads ?? []
 
@@ -47,22 +44,7 @@ export function Checks({ health, version }: Props) {
 
     return (
         <div className="checks">
-            <ol>
-                {findSteps(health).map(({ name, state, text, refresh }) => (
-                    <li key={name} className={state}>
-                        <span className="mark" role="img" aria-label={MARKS[state][1]}>
-                            {MARKS[state][0]}
-                        </span>
-                        <b>{name}</b>
-                        <p>{text}</p>
-                        {refresh ? (
-                            <button title={refresh.title} disabled={!refresh.ready} onClick={() => void postRefresh()}>
-                                {refresh.label}
-                            </button>
-                        ) : null}
-                    </li>
-                ))}
-            </ol>
+            <Steps steps={findSteps(health)} onPress={(does) => (does === "refresh" ? void postRefresh() : onSetup("hotkey"))} />
             <h2>Last reads</h2>
             {reads.length ? (
                 <table>
@@ -86,6 +68,7 @@ export function Checks({ health, version }: Props) {
                 <span className="hint" role="status">
                     {copied ? (copied.worked ? "Copied. Nothing was sent." : "Copying did not work. Select the text below.") : "For when you ask somebody for help."}
                 </span>
+                <button onClick={() => onSetup("all")}>Open setup</button>
             </div>
             {copied ? <pre>{copied.text}</pre> : null}
         </div>

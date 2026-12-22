@@ -75,6 +75,12 @@ interface Range {
     max: number
 }
 
+/** The layouts and their names. */
+export const LAYOUTS: [LayoutName, string][] = [
+    ["stacked", "Stacked"],
+    ["one_line", "One line"],
+    ["panel", "One panel"],
+]
 /** How far the prices may go to the side in each layout. */
 const RIGHT: Record<LayoutName, Range> = { stacked: { min: -200, max: 200 }, one_line: { min: -200, max: 200 }, panel: { min: -924, max: 546 } }
 /** How far the prices may go up and down. */
