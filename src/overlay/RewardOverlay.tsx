@@ -1,24 +1,14 @@
 import { type CSSProperties, useEffectEvent, useLayoutEffect, useRef } from "react"
-import type { Card, Note } from "../lib/types"
+import { NOTES, formatPlatinum } from "../lib/format"
+import type { Card } from "../lib/types"
 import { type Field, LIGHT_INK, type Line, type Look, arrange, inkOn } from "./look"
 import { fitText, stripBoxes } from "./place"
 import "./overlay.css"
 
 /** Older prices than this get a line that says so. It is how long a price counts as fresh. */
 const OLD_PRICE_S = 8 * 3600
-/** From this price on a decimal says nothing, and the number needs the room. */
-const WHOLE_FROM = 100
 /** How much of the space at a strip's right end the text has to leave free. */
 const FREE_END = 0.6
-
-/** What stands in place of the number, or beside it for a weak price. */
-const NOTES: Record<Note, string> = {
-    unsure: "unsure",
-    not_tradable: "not tradable",
-    no_price: "no price",
-    asking: "asking",
-    few_sales: "few sales",
-}
 
 /** Props for RewardOverlay. */
 interface Props {
@@ -44,16 +34,6 @@ interface LineText {
     text: string
     /** Whether it is a warning. */
     weak: boolean
-}
-
-/**
- * Write a price with one decimal at most.
- *
- * @param platinum The price.
- * @returns Such as `12` or `3.5`.
- */
-function formatPlatinum(platinum: number): string {
-    return String(platinum >= WHOLE_FROM ? Math.round(platinum) : Math.round(platinum * 10) / 10)
 }
 
 /**
