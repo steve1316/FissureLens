@@ -5,7 +5,7 @@ import { invoke } from "@tauri-apps/api/core"
 import { useEffect, useEffectEvent, useState } from "react"
 import { type BestRule, type Look, makeDocument } from "../overlay/look"
 import type { Health } from "./health"
-import type { ApiEvent, StatusEvent } from "./types"
+import type { ApiEvent, HistoryOverview, RewardScreen, StatusEvent } from "./types"
 
 /** How long to wait before connecting again. The sidecar needs a few seconds to start. */
 const RETRY_MS = 1000
@@ -54,15 +54,38 @@ function getApi(): Promise<Api> {
 /**
  * Send a request to the sidecar.
  *
+ * @param method Such as `GET`.
  * @param path The endpoint.
  * @param body What to send along, if anything.
- * @returns The answer, or null when it failed. A lost connection already shows everywhere it matters.
+ * @returns The answer, which can be a refusal, or null when there was none. A lost connection already shows everywhere it matters.
  */
-async function post(path: string, body?: object): Promise<Response | null> {
+async function request(method: string, path: string, body?: object): Promise<Response | null> {
     const { port, token } = await getApi()
     const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }
-    const answer = await fetch(`http://127.0.0.1:${port}${path}`, { method: "POST", headers, body: body && JSON.stringify(body) }).catch(() => null)
+    return fetch(`http://127.0.0.1:${port}${path}`, { method, headers, body: body && JSON.stringify(body) }).catch(() => null)
+}
+
+/**
+ * Send something to the sidecar.
+ *
+ * @param path The endpoint.
+ * @param body What to send along, if anything.
+ * @returns The answer, or null when it failed.
+ */
+async function post(path: string, body?: object): Promise<Response | null> {
+    const answer = await request("POST", path, body)
     return answer?.ok ? answer : null
+}
+
+/**
+ * Get something from the sidecar.
+ *
+ * @param path The endpoint.
+ * @returns The answer's content, or null when it failed.
+ */
+async function get<Content>(path: string): Promise<Content | null> {
+    const answer = await request("GET", path)
+    return answer?.ok ? ((await answer.json()) as Content) : null
 }
 
 /** Ask for the reward screen to be read now. */
@@ -104,6 +127,60 @@ export async function postSettings({ bestRule, look }: AppSettings): Promise<boo
 export async function postSample(count: number): Promise<boolean> {
     const answer = await post("/sample", { count })
     return answer !== null && Boolean(await answer.json())
+}
+
+/**
+ * Get every run and the totals.
+ *
+ * @param without The id of a run to leave out, because it is about to be deleted.
+ * @returns The overview, or null when it failed.
+ */
+export function getHistory(without: number | null): Promise<HistoryOverview | null> {
+    return get(without === null ? "/history" : `/history?without=${without}`)
+}
+
+/**
+ * Get one run's reward screens.
+ *
+ * @param run The run's id.
+ * @returns The screens, newest first, or null when it failed.
+ */
+export async function getScreens(run: number): Promise<RewardScreen[] | null> {
+    return (await get<{ screens: RewardScreen[] }>(`/history/runs/${run}`))?.screens ?? null
+}
+
+/**
+ * Correct which reward was picked.
+ *
+ * @param screen The reward screen's id.
+ * @param position The reward's place from the left, starting at 0.
+ * @returns Whether it is saved.
+ */
+export async function postPick(screen: number, position: number): Promise<boolean> {
+    return (await post("/history/pick", { screen, position })) !== null
+}
+
+/**
+ * Delete a run for good.
+ *
+ * @param run The run's id.
+ * @param clickedAt When the player clicked on delete, in seconds since 1970. Relics that came later stay.
+ * @returns Whether it is gone.
+ */
+export async function deleteRun(run: number, clickedAt: number): Promise<boolean> {
+    const answer = await request("DELETE", `/history/runs/${run}?clicked_at=${clickedAt}`)
+    return answer !== null && (answer.ok || answer.status === 404)
+}
+
+/**
+ * Save the history as a CSV file.
+ *
+ * @param path Where to.
+ * @param without The id of a run to leave out, because it is about to be deleted.
+ * @returns Whether the file is there.
+ */
+export async function postExport(path: string, without: number | null): Promise<boolean> {
+    return (await post("/history/export", { path, without })) !== null
 }
 
 /**

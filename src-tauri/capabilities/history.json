@@ -1,0 +1,7 @@
+{
+    "$schema": "../gen/schemas/desktop-schema.json",
+    "identifier": "history",
+    "description": "The history can ask where to save its CSV file.",
+    "windows": ["history"],
+    "permissions": ["dialog:allow-save"]
+}

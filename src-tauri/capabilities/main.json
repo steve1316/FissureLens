@@ -2,7 +2,7 @@
     "$schema": "../gen/schemas/desktop-schema.json",
     "identifier": "main",
     "description": "Our windows have their own title bar, and some follow the height of their content.",
-    "windows": ["main", "editor"],
+    "windows": ["main", "editor", "history"],
     "permissions": [
         "core:default",
         "core:window:allow-start-dragging",

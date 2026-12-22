@@ -1,6 +1,7 @@
 // What the player reads about how things are. Every message says what is wrong and what to do about it. This file is pure text and rules.
 
 import type { Hotkey, Link } from "./api"
+import { countOf, formatClock } from "./format"
 import type { PriceState, Problem, Read, ReadReason, StatusEvent } from "./types"
 
 /** How long a failed read stays worth a message. After that it only counts as history. */
@@ -107,27 +108,6 @@ const FAILED_READS: Record<ReadReason, string> = {
 }
 
 /**
- * Put a time of day into words.
- *
- * @param seconds The time in seconds since 1970.
- * @returns Such as `10:43 PM`.
- */
-function describeTime(seconds: number): string {
-    return new Date(seconds * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
-}
-
-/**
- * Count something.
- *
- * @param count How many.
- * @param unit What, in the singular.
- * @returns Such as `1 hour` or `3 hours`.
- */
-function countOf(count: number, unit: string): string {
-    return `${count} ${unit}${count === 1 ? "" : "s"}`
-}
-
-/**
  * Describe the saved prices for the small window. How many there are only matters while some are missing.
  *
  * @param prices The state from the sidecar.
@@ -153,7 +133,7 @@ export function describeLastRead(read: Read | undefined): string {
     if (!read) {
         return "None yet"
     }
-    return `${read.reason ? "Failed" : `${countOf(read.count, "reward")} in ${read.total_ms} ms`}, ${describeTime(read.at)}`
+    return `${read.reason ? "Failed" : `${countOf(read.count, "reward")} in ${read.total_ms} ms`}, ${formatClock(read.at)}`
 }
 
 /**
@@ -164,7 +144,7 @@ export function describeLastRead(read: Read | undefined): string {
  */
 export function describeRead(read: Read): { time: string; result: string } {
     const unsure = read.unsure ? `, ${read.unsure} unsure` : ""
-    return { time: describeTime(read.at), result: read.reason ? FAILED_READS[read.reason] : `${countOf(read.count, "reward")}${unsure}, ${read.total_ms} ms` }
+    return { time: formatClock(read.at), result: read.reason ? FAILED_READS[read.reason] : `${countOf(read.count, "reward")}${unsure}, ${read.total_ms} ms` }
 }
 
 /**
@@ -357,7 +337,7 @@ function checkOverlay({ problems, reads }: StatusEvent): Step {
         return { name, state: "waiting", text: "Not reached." }
     }
     if (last.shown_at !== null) {
-        return { name, state: "works", text: `Shown at ${describeTime(last.shown_at)}.` }
+        return { name, state: "works", text: `Shown at ${formatClock(last.shown_at)}.` }
     }
     if (Date.now() / 1000 - last.at < SHOW_LIMIT_S) {
         return { name, state: "waiting", text: "Showing the prices..." }

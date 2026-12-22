@@ -1,23 +1,69 @@
 import { invoke } from "@tauri-apps/api/core"
 import { getCurrentWindow } from "@tauri-apps/api/window"
-import { useEffect, useState } from "react"
+import { type ReactNode, useEffect, useState } from "react"
 import { useHealth, useVersion } from "../lib/api"
 import { describeLastRead, describePrices, findAlert, findMessages } from "../lib/health"
+import { formatPlatinum } from "../lib/format"
+import type { StatusEvent } from "../lib/types"
 import { Checks } from "./Checks"
 import { Frame } from "./Frame"
 
-/** The shell's event that says whether the editor is open. The player can also close the editor with its own button. */
-const EDITOR_SHOWN = "editor-shown"
+/** Props for WindowButton. */
+interface WindowButtonProps {
+    /** The window's name in `tauri.conf.json`. */
+    label: string
+    /** The button's text. */
+    text: string
+    /** The shapes of its icon, in a box of 24 by 24. */
+    children: ReactNode
+}
 
 /**
- * The small window: the prices, the last read and one sentence that says how things are. The Checks button opens the details below it and closes
- * them again, and the Overlay button does the same with the editor's window. It also keeps the tray icon up to date, because it is there for as long as the app runs.
+ * A button that opens one of the other windows and closes it again. The player can also close that window with its own button, so the shell says
+ * when it is open.
+ *
+ * @param props Which window, and how the button looks.
+ */
+function WindowButton({ label, text, children }: WindowButtonProps) {
+    const [open, setOpen] = useState(false)
+
+    useEffect(() => {
+        const listening = getCurrentWindow().listen<boolean>(`${label}-shown`, (event) => setOpen(event.payload))
+        return () => void listening.then((stop) => stop())
+    }, [label])
+
+    return (
+        <button className="tool" aria-pressed={open} onClick={() => void invoke("toggle_window", { label })}>
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+                {children}
+            </svg>
+            {text}
+        </button>
+    )
+}
+
+/**
+ * Describe what the running game's rewards were worth.
+ *
+ * @param run The totals, or null before the first reward.
+ * @returns Such as `57 p, 21 p assumed`.
+ */
+function describeRun(run: StatusEvent["run"]): string {
+    if (!run) {
+        return "-"
+    }
+    return `${formatPlatinum(run.platinum)} p${run.assumed ? `, ${formatPlatinum(run.assumed)} p assumed` : ""}`
+}
+
+/**
+ * The small window: the prices, the last read, the running game's rewards and one sentence that says how things are. The Checks button opens the
+ * details below it and closes them again, and the other two buttons do the same with their windows. It also keeps the tray icon up to date, because it
+ * is there for as long as the app runs.
  */
 export function MainWindow() {
     const version = useVersion()
     const health = useHealth()
     const [checking, setChecking] = useState(false)
-    const [editing, setEditing] = useState(false)
     const status = health.link === "up" ? health.status : null
     const messages = findMessages(health)
     const { tone } = messages[0]
@@ -26,11 +72,6 @@ export function MainWindow() {
     useEffect(() => {
         void invoke("set_alert", { alert })
     }, [alert])
-
-    useEffect(() => {
-        const listening = getCurrentWindow().listen<boolean>(EDITOR_SHOWN, (event) => setEditing(event.payload))
-        return () => void listening.then((stop) => stop())
-    }, [])
 
     return (
         <Frame title="FissureLens" version={version} fit>
@@ -44,14 +85,18 @@ export function MainWindow() {
                         <dt>Last read</dt>
                         <dd>{status ? describeLastRead(status.reads[0]) : "-"}</dd>
                     </div>
+                    <div>
+                        <dt>This run</dt>
+                        <dd>{describeRun(status?.run ?? null)}</dd>
+                    </div>
                 </dl>
-                <button className="tool" aria-pressed={editing} onClick={() => void invoke("toggle_editor")}>
-                    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-                        <path d="M3 5h18v14H3z" fill="none" stroke="currentColor" strokeWidth="1.6" />
-                        <path d="M6.5 9.5h4v3h-4zM13.5 9.5h4v3h-4z" fill="currentColor" />
-                    </svg>
-                    Overlay
-                </button>
+                <WindowButton label="editor" text="Overlay">
+                    <path d="M3 5h18v14H3z" fill="none" stroke="currentColor" strokeWidth="1.6" />
+                    <path d="M6.5 9.5h4v3h-4zM13.5 9.5h4v3h-4z" fill="currentColor" />
+                </WindowButton>
+                <WindowButton label="history" text="History">
+                    <path d="M4 6h16M4 12h16M4 18h10" fill="none" stroke="currentColor" strokeWidth="1.6" />
+                </WindowButton>
             </div>
             <div className={`say ${tone}`}>
                 <div role="status">
