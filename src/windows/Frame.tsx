@@ -5,7 +5,7 @@ import icon from "../../assets/icon/icon-small.svg?no-inline"
 import "./windows.css"
 
 /** How narrow the player can make a window that follows its content. */
-const NARROWEST = 380
+const NARROWEST = 454
 /** Where the page keeps the width between launches. It is needed before the sidecar is up, so it is not one of the sidecar's settings. */
 const WIDTH_KEY = "window-width"
 

@@ -27,9 +27,10 @@ const READ_NOW: &str = "read-now";
 /// The names of the windows in `tauri.conf.json`.
 const MAIN: &str = "main";
 const EDITOR: &str = "editor";
+const HISTORY: &str = "history";
 const OVERLAY: &str = "overlay";
-/// The event that tells the main window whether the editor is open.
-const EDITOR_SHOWN: &str = "editor-shown";
+/// The windows that the main window's buttons open and close.
+const TOGGLED: [&str; 2] = [EDITOR, HISTORY];
 /// The name of the tray icon, and what it says while all is well.
 const TRAY: &str = "tray";
 const TOOLTIP: &str = "FissureLens";
@@ -72,17 +73,25 @@ fn has_given_up(given_up: State<'_, GivenUp>) -> bool {
     given_up.0.load(Ordering::Relaxed)
 }
 
-/// Open the editor, or close it when it is already open. It is made hidden with the other windows, so it opens at once.
+/// Name the event that tells the main window whether one of its windows is open.
+fn shown_event(label: &str) -> String {
+    format!("{label}-shown")
+}
+
+/// Open the editor or the history, or close it when it is already open. Both are made hidden with the other windows, so they open at once.
 #[tauri::command]
-fn toggle_editor(app: AppHandle) -> tauri::Result<()> {
-    let Some(window) = app.get_webview_window(EDITOR) else {
+fn toggle_window(app: AppHandle, label: &str) -> tauri::Result<()> {
+    if !TOGGLED.contains(&label) {
+        return Ok(());
+    }
+    let Some(window) = app.get_webview_window(label) else {
         return Ok(());
     };
     if window.is_visible()? && !window.is_minimized()? {
         return window.close();
     }
     bring_up(&window);
-    app.emit_to(MAIN, EDITOR_SHOWN, true)
+    app.emit_to(MAIN, &shown_event(label), true)
 }
 
 /// Mark the tray icon while the player has to do something, and say what. The main window decides that.
@@ -153,6 +162,7 @@ fn main() {
             show_main(app)
         }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_dialog::init())
         .manage(HotkeyTaken::default())
         .setup(|app| {
             let api = Api::new()?;
@@ -186,8 +196,8 @@ fn main() {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
                 let _ = window.hide();
-                if window.label() == EDITOR {
-                    let _ = window.emit_to(MAIN, EDITOR_SHOWN, false);
+                if TOGGLED.contains(&window.label()) {
+                    let _ = window.emit_to(MAIN, &shown_event(window.label()), false);
                 }
             }
         })
@@ -195,7 +205,7 @@ fn main() {
             get_api,
             get_hotkey,
             has_given_up,
-            toggle_editor,
+            toggle_window,
             set_alert
         ])
         .run(tauri::generate_context!())
