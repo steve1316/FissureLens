@@ -71,8 +71,8 @@ function makeSizer(): Sizer {
             }
         } finally {
             // Whatever went wrong, a window that never shows is worse than one with the wrong width.
+            // Showing it also brings it to the front. `setFocus` would fake an Alt key press when Windows says no, and the game would get it.
             await own.show()
-            await own.setFocus()
         }
     }
 

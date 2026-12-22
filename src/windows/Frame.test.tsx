@@ -10,7 +10,6 @@ const own = vi.hoisted(() => ({
     onResize: () => undefined as void,
     setSize: vi.fn(),
     setPosition: vi.fn(),
-    setFocus: vi.fn(),
     show: vi.fn(),
     outerPosition: () => Promise.resolve({ x: 0, y: 0 }),
     isMinimized: () => Promise.resolve(own.minimized),

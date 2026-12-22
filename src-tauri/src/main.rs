@@ -17,6 +17,7 @@ use tauri::{
     include_image,
 };
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+use windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow;
 
 use sidecar::Api;
 
@@ -112,11 +113,14 @@ fn set_alert(app: AppHandle, alert: Option<String>) -> tauri::Result<()> {
     }
 }
 
-/// Bring a window to the front, even from the tray.
+/// Bring a window to the front, even from the tray. Tauri's own `set_focus` fakes an Alt key press when Windows says no, and the game would get it.
 fn bring_up(window: &WebviewWindow) {
     let _ = window.show();
     let _ = window.unminimize();
-    let _ = window.set_focus();
+    if let Ok(handle) = window.hwnd() {
+        // When Windows says no, it blinks our taskbar button instead.
+        let _ = unsafe { SetForegroundWindow(handle) };
+    }
 }
 
 /// Close the editor and the history. Closing them also tells the main window's buttons.

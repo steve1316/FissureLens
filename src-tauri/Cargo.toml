@@ -17,3 +17,4 @@ tauri = { version = "2.13.1", features = ["tray-icon"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-global-shortcut = "2.4.1"
 tauri-plugin-single-instance = "2.5.5"
+windows = { version = "0.62.2", features = ["Win32_UI_WindowsAndMessaging"] }
