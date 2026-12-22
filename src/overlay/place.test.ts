@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import { type LayoutName, type Look, defaultLook } from "./look"
-import { BELOW_LABELS, CARD_FRAME, CARD_WIDTH, cardLeft, findCovered, fitText, panelEdge, snap, stripBoxes } from "./place"
+import { BELOW_LABELS, CARD_FRAME, CARD_WIDTH, cardLeft, coversPick, findCovered, fitText, panelEdge, snap, stripBoxes } from "./place"
 
 /** The right edge for a game that is as wide as most. */
 const EDGE = panelEdge(1920)
@@ -26,6 +26,12 @@ test("the first look hides nothing that the player needs", () => {
     }
     const high = lookWith({ places: { ...defaultLook().places, stacked: { right: 0, down: 0 } } })
     expect(new Set(findCovered(high, 4, EDGE, false).map(({ name }) => name))).toEqual(new Set(["the Crafted and Owned labels"]))
+})
+
+test("only prices over a card's right corner cover the pick", () => {
+    expect(coversPick(defaultLook(), 4, EDGE)).toBe(false)
+    const high = lookWith({ layout: "one_line", places: { ...defaultLook().places, one_line: { right: 0, down: 0 } } })
+    expect(coversPick(high, 4, EDGE)).toBe(true)
 })
 
 test("a strip is never wider than its card and grows with its lines", () => {

@@ -95,6 +95,20 @@ test("prices lie over the game until the screen closes", async () => {
     await vi.waitFor(() => expect(overlay.hide).toHaveBeenCalledOnce())
 })
 
+test("the sidecar hears whether the prices lie over the corner that marks the pick", async () => {
+    const high = defaultLook()
+    high.layout = "one_line"
+    high.places.one_line = { right: 0, down: 0 }
+    for (const [look, covers_pick] of [
+        [defaultLook(), false],
+        [high, true],
+    ] as const) {
+        await send({ type: "settings", best_rule: "platinum", overlay: makeDocument(look) })
+        await send(PRICES)
+        await vi.waitFor(() => expect(fetch).toHaveBeenLastCalledWith(expect.stringContaining("/shown"), expect.objectContaining({ body: JSON.stringify({ screen: 1, covers_pick }) })))
+    }
+})
+
 test("a lost connection takes the prices away", async () => {
     await send(PRICES)
     await act(async () => socket.onclose?.())

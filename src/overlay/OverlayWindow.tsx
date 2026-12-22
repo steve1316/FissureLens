@@ -6,7 +6,7 @@ import { postRead, postShown, useEvents, useHotkey } from "../lib/api"
 import { describeFailureOnGame } from "../lib/health"
 import type { ApiEvent, GameArea, ReadFailedEvent, RewardsReadEvent, SampleEvent } from "../lib/types"
 import { type BestRule, defaultLook, openDocument } from "./look"
-import { BELOW_LABELS, CARD_PITCH, CARD_TOP, CARD_WIDTH, panelEdge } from "./place"
+import { BELOW_LABELS, CARD_PITCH, CARD_TOP, CARD_WIDTH, coversPick, panelEdge } from "./place"
 import { RewardOverlay } from "./RewardOverlay"
 import { HIDE_SAMPLE, SAMPLE_MS, makeSample } from "./sample"
 
@@ -106,7 +106,7 @@ export function OverlayWindow() {
             setRule(event.best_rule)
         } else if (event.type === "rewards_read") {
             if (await show(event, event.window)) {
-                await postShown(event.screen)
+                await postShown(event.screen, coversPick(look, event.cards.length, panelEdge(event.window.width / event.scale)))
             }
         } else if (event.type === "read_failed") {
             // It stays until the reward screen closes or a new try begins.
