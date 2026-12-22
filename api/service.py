@@ -198,13 +198,14 @@ class Service:
                 log.info("Screen %d: shown after %d ms", screen, (time.monotonic() - self._asked_at) * 1000)
                 self._send(self._status())
 
-    def save_settings(self, settings: Settings) -> None:
+    def save_settings(self, changes: dict) -> None:
         """Save what the player chose, then tell every window. The best pick rule counts from the next read on.
 
         Args:
-            settings: The new settings.
+            changes: The new values by their name in `Settings`. Everything else stays as it is, because several windows save.
         """
         with self._save_lock:
+            settings = self._settings._replace(**changes)
             with closing(open_db(self._data_dir / DB_NAME)) as db:
                 store.save_settings(db, settings)
             with self._lock:

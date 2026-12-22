@@ -15,7 +15,6 @@ from api.server import POLICY_VIOLATION
 from api.server import Hub
 from api.server import create_app
 from api.store.db import open_db
-from api.store.settings import Settings
 
 TOKEN = "right"
 STATUS = {"type": "status"}
@@ -34,12 +33,19 @@ def test_token_required() -> None:
         show_sample=lambda count: calls.append(count) or True,
         snapshot=lambda: [STATUS],
     )
-    requests = [("/read", None), ("/shown", {"screen": 7, "covers_pick": True}), ("/settings", {"best_rule": "ducats", "overlay": {"any": 1}}), ("/refresh", None), ("/sample", {"count": 4})]
+    requests = [
+        ("/read", None),
+        ("/shown", {"screen": 7, "covers_pick": True}),
+        ("/settings", {"best_rule": "ducats", "overlay": {"any": 1}}),
+        ("/choices", {"setup_done": True}),
+        ("/refresh", None),
+        ("/sample", {"count": 4}),
+    ]
     with TestClient(create_app(service, Hub(), TOKEN)) as client:
         for headers, code in (({}, 401), ({"Authorization": "Bearer wrong"}, 401), ({"Authorization": f"Bearer {TOKEN}"}, 200)):
             assert calls == []
             assert [client.post(path, headers=headers, json=body).status_code for path, body in requests] == [code] * len(requests)
-        assert calls == ["read", (7, True), Settings("ducats", {"any": 1}), "refresh", 4]
+        assert calls == ["read", (7, True), {"best_rule": "ducats", "overlay": {"any": 1}}, {"setup_done": True}, "refresh", 4]
 
         for address in ("/ws", "/ws?token=wrong"):
             with pytest.raises(WebSocketDisconnect) as refused, client.websocket_connect(address):
@@ -49,7 +55,9 @@ def test_token_required() -> None:
             assert socket.receive_json() == STATUS
 
 
-@pytest.mark.parametrize(("path", "body"), [("/settings", {"best_rule": "luck", "overlay": {}}), ("/sample", {"count": 0}), ("/sample", {"count": 5})])
+@pytest.mark.parametrize(
+    ("path", "body"), [("/settings", {"best_rule": "luck", "overlay": {}}), ("/sample", {"count": 0}), ("/sample", {"count": 5}), ("/choices", {"hotkey": ""}), ("/choices", {"hotkey": "F" * 41})]
+)
 def test_wrong_values_are_refused(path: str, body: dict) -> None:
     """A value that the service cannot use never reaches it.
 

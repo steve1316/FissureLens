@@ -178,9 +178,12 @@ def test_settings_are_saved_and_sent_first(service: Service, events: Queue[dict]
         events: The sent events.
         tmp_path: The service's data folder.
     """
-    chosen = Settings(DUCATS, {"any": 1})
-    service.save_settings(chosen)
-    expected = {"type": "settings", "best_rule": DUCATS, "overlay": {"any": 1}}
+    chosen = Settings(DUCATS, {"any": 1}, "Ctrl+F7", True)
+    # The editor and the setup save on their own, and neither undoes the other.
+    service.save_settings({"hotkey": "Ctrl+F7", "setup_done": True})
+    service.save_settings({"best_rule": DUCATS, "overlay": {"any": 1}})
+    expected = {"type": "settings", **chosen._asdict()}
+    assert events.get_nowait()["hotkey"] == "Ctrl+F7"
     assert events.get_nowait() == expected
     with closing(open_db(tmp_path / DB_NAME)) as db:
         assert load_settings(db) == chosen
