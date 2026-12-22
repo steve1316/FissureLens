@@ -4,6 +4,7 @@ All lengths are for a 1920x1080 window at 100% HUD scale and are called units. M
 centered in the window and shrinks toward the window's middle, so the same numbers hold at every HUD scale. This file is pure math and reads nothing.
 """
 
+from itertools import pairwise
 from typing import NamedTuple
 
 # `src/overlay/place.ts` has the same pitch, size and top edge, so change both together.
@@ -31,6 +32,8 @@ SLOT_TOLERANCE = 14
 LINE_TOLERANCE = 7
 # No text belongs between this height and the bottom line. A box there means the scale took the wrong line for the bottom one.
 GAP_BOTTOM = 68
+# A box wider than this holds the titles of neighboring cards. The longest title nearly fills its card, and two joined ones are over 1.5 cards wide.
+MERGED_WIDTH = 1.3 * CARD_PITCH
 
 
 class Window(NamedTuple):
@@ -127,6 +130,30 @@ def card_box(layout: Layout, index: int, window: Window) -> Box:
     return Box(left, top, left + CARD_WIDTH * layout.scale, top + CARD_HEIGHT * layout.scale)
 
 
+def split_merged(boxes: list[Box], layout: Layout, window: Window) -> list[Box]:
+    """Cut boxes that hold several titles where the cards meet. Long titles nearly touch, and then the detector returns them as one box.
+
+    Args:
+        boxes: Text boxes found in the title strip.
+        layout: The card size and count to cut for.
+        window: The game window's size.
+
+    Returns:
+        The boxes, with every merged one replaced by its parts. They stay whole when the scale is too small to be true.
+    """
+    title_top = window.height / 2 - (TOP_LINE + LINE_TOLERANCE) * layout.scale
+    # Text above the title lines never spans a card. If it does, these are the real titles, and the wide box is the rarity bar below them.
+    if any((box.top + box.bottom) / 2 < title_top and box.right - box.left > CARD_WIDTH * layout.scale for box in boxes):
+        return boxes
+    borders = [slot_center(layout, index, window) + CARD_PITCH / 2 * layout.scale for index in range(layout.count - 1)]
+    parts = []
+    for box in boxes:
+        is_merged = box.right - box.left > MERGED_WIDTH * layout.scale
+        cuts = [border for border in borders if is_merged and box.left < border < box.right]
+        parts += [box._replace(left=left, right=right) for left, right in pairwise([box.left, *cuts, box.right])]
+    return parts
+
+
 def fit_layout(boxes: list[Box], window: Window, hud_guess: float) -> Layout | None:
     """Find the card size and count that best explain where text was found.
 
@@ -138,13 +165,14 @@ def fit_layout(boxes: list[Box], window: Window, hud_guess: float) -> Layout | N
     Returns:
         The best layout, or `None` when no box sits where a title could be.
     """
-    # Each box's center, measured from the window's middle. y is positive upward.
-    centers = [((box.left + box.right - window.width) / 2, (window.height - box.top - box.bottom) / 2) for box in boxes]
     base = base_scale(window)
     guess = base * hud_guess
     best_key, best = None, None
     for scale in [guess] + [base * percent / 100 for percent in HUD_PERCENTS]:
         for count in range(1, MAX_REWARDS + 1):
+            layout = Layout(scale, count)
+            # Each title's center, measured from the window's middle. y is positive upward.
+            centers = [((box.left + box.right - window.width) / 2, (window.height - box.top - box.bottom) / 2) for box in split_merged(boxes, layout, window)]
             errors, top_lines, strays = [], 0, 0
             for index in range(count):
                 slot = slot_offset(index, count)
@@ -160,5 +188,5 @@ def fit_layout(boxes: list[Box], window: Window, hud_guess: float) -> Layout | N
             # After that fewer rewards wins, then the closest fit, then the config's own scale.
             key = (len(errors), top_lines, -strays, -count, -round(sum(errors) / len(errors), 1), scale == guess)
             if best_key is None or key > best_key:
-                best_key, best = key, Layout(scale, count)
+                best_key, best = key, layout
     return best
