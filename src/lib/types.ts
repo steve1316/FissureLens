@@ -105,8 +105,75 @@ export interface StatusEvent {
     problems: Problem[]
     /** The last reads, newest first. */
     reads: Read[]
+    /** What the running game's rewards were worth so far, or null before its first one. */
+    run: Pick<Totals, "platinum" | "assumed"> | null
     /** Such as `Windows 10 (build 19045)`. */
     windows: string
+}
+
+/** What the picked rewards were worth, at the prices of their time. */
+export interface Totals {
+    /** Platinum. */
+    platinum: number
+    /** How much of the platinum comes from picks that nobody saw. */
+    assumed: number
+    /** Ducats. */
+    ducats: number
+}
+
+/** One start of the game, until it closed. */
+export interface RunSummary extends Totals {
+    /** Its id. Ids are never used again. */
+    id: number
+    /** When it started, in seconds since 1970. */
+    started_at: number
+    /** When it ended, in seconds since 1970, or null while the game still runs. */
+    ended_at: number | null
+    /** How many reward screens it has. */
+    relics: number
+}
+
+/** The answer of `GET /history`. */
+export interface HistoryOverview {
+    /** Every run, newest first. */
+    runs: RunSummary[]
+    /** The totals since midnight. */
+    today: Totals
+    /** The totals since Monday. */
+    week: Totals
+    /** The totals of all runs. */
+    all: Totals
+}
+
+/** One saved reward, with its price at that time. */
+export interface Offer {
+    /** Its place from the left, starting at 0. */
+    position: number
+    /** Its name, or null when the title was not read well enough. */
+    item: string | null
+    /** Its price, or null when it had none. */
+    platinum: number | null
+    /** What to be careful about. */
+    note: Note | null
+    /** What it was worth in ducats, or null when the item is unsure. */
+    ducats: number | null
+}
+
+/** How a pick is known: seen on the screen, assumed in one of two ways, or set by the player. */
+export type PickSource = "seen" | "assumed_best" | "assumed_left" | "player"
+
+/** One saved reward screen. */
+export interface RewardScreen {
+    /** Its id. */
+    id: number
+    /** When it opened, in seconds since 1970. */
+    opened_at: number
+    /** The place of the picked reward. */
+    pick: number
+    /** How that is known. */
+    pick_source: PickSource
+    /** The rewards, left to right. */
+    offers: Offer[]
 }
 
 /** A reward screen is coming, or the game's window changed. Either way, what is on the game has to go. */
@@ -177,5 +244,11 @@ export interface SampleEvent {
     scale: number
 }
 
+/** Something in the reward history was saved, changed or deleted. */
+export interface HistoryEvent {
+    /** Tells the events apart. */
+    type: "history_changed"
+}
+
 /** Everything that can arrive. */
-export type ApiEvent = SettingsEvent | SampleEvent | StatusEvent | ScreenOpenedEvent | RewardsReadEvent | ReadFailedEvent | ScreenClosedEvent
+export type ApiEvent = HistoryEvent | SettingsEvent | SampleEvent | StatusEvent | ScreenOpenedEvent | RewardsReadEvent | ReadFailedEvent | ScreenClosedEvent

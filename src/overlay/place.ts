@@ -28,6 +28,8 @@ const SNAP = 7
 export const BELOW_LABELS = 35
 /** Touching by less than this covers nothing that matters. */
 const TOUCH = 3
+/** The game's mark on the picked card, in the editor's warning. */
+const PICK_CORNER = "the corner that marks your pick"
 /** Space that the panel leaves at the right edge of the game. */
 const PANEL_MARGIN = 10
 
@@ -175,7 +177,7 @@ function gameParts(count: number, tooltip: boolean): GamePart[] {
         parts.push(
             { name: "the Crafted and Owned labels", box: { left, top: 0, width: 96, height: 32 } },
             { name: "the reward's name", box: { left: left + 6, top: 186, width: 228, height: 56 } },
-            { name: "the corner that marks your pick", box: { left: left + 210, top: 0, width: 30, height: 30 } },
+            { name: PICK_CORNER, box: { left: left + 210, top: 0, width: 30, height: 30 } },
             { name: "the player names", box: { left, top: 277, width: CARD_WIDTH, height: 112 } },
         )
     }
@@ -208,4 +210,16 @@ export function findCovered(look: Look, count: number, rightEdge: number, toolti
         }
     }
     return pieces
+}
+
+/**
+ * Check whether the prices hide the game's mark on the picked card.
+ *
+ * @param look The look.
+ * @param count How many rewards there are.
+ * @param rightEdge What `panelEdge` gives.
+ * @returns Whether they lie over any card's corner.
+ */
+export function coversPick(look: Look, count: number, rightEdge: number): boolean {
+    return findCovered(look, count, rightEdge, false).some(({ name }) => name === PICK_CORNER)
 }

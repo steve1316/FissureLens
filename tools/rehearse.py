@@ -3,7 +3,7 @@
 It shows each screenshot in a window without a frame, and sends the game's three lines on the real debug stream with the game's timing. The app has to
 be running with `yarn rehearse`, which makes it look for this window. At the end it reads the waiting times from the app's log. Click the window and
 press Escape to end early.
-Run: python -m tools.rehearse SHOT.png ... [--rounds 4] [--late] [--no-close] [--show-s 15] [--at -2560,0]
+Run: python -m tools.rehearse SHOT.png ... [--rounds 4] [--late] [--no-close] [--show-s 15] [--at=-2560,0]
 """
 
 import argparse

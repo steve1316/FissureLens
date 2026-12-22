@@ -79,9 +79,10 @@ export async function postRefresh(): Promise<void> {
  * Report that prices are visible, so the log can tell how long the player waited.
  *
  * @param screen The screen's number.
+ * @param coversPick Whether they lie over the corners that mark the pick, which the history then cannot see.
  */
-export async function postShown(screen: number): Promise<void> {
-    await post("/shown", { screen })
+export async function postShown(screen: number, coversPick: boolean): Promise<void> {
+    await post("/shown", { screen, covers_pick: coversPick })
 }
 
 /**

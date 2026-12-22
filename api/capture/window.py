@@ -17,6 +17,11 @@ GWL_STYLE = -16
 WS_CAPTION = 0x00C00000
 # Asks for no monitor at all when a point is off the screen, instead of the main one.
 MONITOR_DEFAULTTONULL = 0
+# What Windows gives as the exit code of a process that still runs.
+STILL_ACTIVE = 259
+# Windows counts time in steps of 100 ns since 1601. This is that count at the start of 1970, and how many steps a second has.
+UNIX_EPOCH_STEPS = 116_444_736_000_000_000
+STEPS_PER_SECOND = 10_000_000
 # Every monitor's own scaling, the newest kind that Windows 10 has.
 PER_MONITOR_AWARE_V2 = ctypes.c_void_p(-4)
 
@@ -39,6 +44,8 @@ user32.SetProcessDpiAwarenessContext.argtypes = [ctypes.c_void_p]
 kernel32.OpenProcess.restype = wintypes.HANDLE
 kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
 kernel32.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
+kernel32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+kernel32.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
 kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
 
 
@@ -74,6 +81,30 @@ def process_name(pid: int) -> str:
     try:
         path, size = ctypes.create_unicode_buffer(MAX_PATH_CHARS), wintypes.DWORD(MAX_PATH_CHARS)
         return PureWindowsPath(path.value).name.lower() if kernel32.QueryFullProcessImageNameW(handle, 0, path, ctypes.byref(size)) else ""
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def process_started_at(pid: int) -> float | None:
+    """Get when a process started. Together with its id this names one start of a program, because Windows uses process ids again.
+
+    Args:
+        pid: The process id.
+
+    Returns:
+        A Unix time, or `None` when the process has ended or Windows will not say.
+    """
+    handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    if not handle:
+        return None
+    try:
+        # An ended process stays known for as long as any program holds on to it.
+        code, times = wintypes.DWORD(), [wintypes.FILETIME() for _ in range(4)]
+        if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)) or code.value != STILL_ACTIVE:
+            return None
+        if not kernel32.GetProcessTimes(handle, *map(ctypes.byref, times)):
+            return None
+        return ((times[0].dwHighDateTime << 32 | times[0].dwLowDateTime) - UNIX_EPOCH_STEPS) / STEPS_PER_SECOND
     finally:
         kernel32.CloseHandle(handle)
 
