@@ -1,0 +1,54 @@
+.app .settings {
+    padding: 2px 14px 14px;
+    font-size: 13px;
+}
+
+.app .settings h2 {
+    margin: 14px 0 2px;
+    color: var(--blue);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.app .settings .line {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 34px;
+    padding: 4px 0;
+    border-bottom: 1px solid var(--line);
+}
+
+.app .settings .line > div:first-child {
+    flex: 1;
+}
+
+.app .settings .line.off > div {
+    opacity: 0.45;
+}
+
+.app .settings p {
+    margin: 0;
+}
+
+.app .settings p.bad {
+    color: var(--amber);
+}
+
+.app .settings .line > button {
+    padding: 3px 11px;
+    font-size: 12.5px;
+}
+
+.app .settings .choice button {
+    padding: 3px 14px;
+}
+
+.app .settings kbd {
+    padding: 2px 12px;
+}
+
+.app .settings code {
+    font-family: Consolas, monospace;
+    font-size: 12px;
+}

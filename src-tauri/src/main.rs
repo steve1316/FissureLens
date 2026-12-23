@@ -9,6 +9,7 @@ mod sidecar;
 mod startup;
 
 use std::path::PathBuf;
+use std::process::Command;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::time::Duration;
@@ -43,9 +44,10 @@ const MAIN: &str = "main";
 const EDITOR: &str = "editor";
 const HISTORY: &str = "history";
 const SETUP: &str = "setup";
+const SETTINGS: &str = "settings";
 const OVERLAY: &str = "overlay";
 /// The windows that the main window's buttons open and close.
-const TOGGLED: [&str; 3] = [EDITOR, HISTORY, SETUP];
+const TOGGLED: [&str; 4] = [EDITOR, HISTORY, SETUP, SETTINGS];
 /// The name of the tray icon, and what it says while all is well.
 const TRAY: &str = "tray";
 const TOOLTIP: &str = "FissureLens";
@@ -181,6 +183,13 @@ fn show_first(app: AppHandle, main: State<'_, MainWindow>, tray: bool) {
 #[tauri::command]
 fn set_minimize_to(main: State<'_, MainWindow>, tray: bool) {
     main.to_tray.store(tray, SeqCst);
+}
+
+/// Open the folder with everything that we keep on this PC.
+#[tauri::command]
+fn open_data_folder() -> tauri::Result<()> {
+    Command::new("explorer").arg(data_dir()?).spawn()?;
+    Ok(())
 }
 
 /// Mark the tray icon and the taskbar button while the player has to do something, and say what. The main window decides that.
@@ -426,6 +435,7 @@ fn main() {
             toggle_window,
             show_first,
             set_minimize_to,
+            open_data_folder,
             set_alert,
             startup::get_startup,
             startup::set_startup

@@ -2,7 +2,7 @@
 
 import type { Hotkey, Link } from "./api"
 import { countOf, formatClock } from "./format"
-import { sayKey } from "./hotkey"
+import { describeHotkey, sayKey } from "./hotkey"
 import type { PriceState, Problem, Read, ReadReason, StatusEvent } from "./types"
 
 /** How long a failed read stays worth a message. After that it only counts as history. */
@@ -42,8 +42,6 @@ export interface Step {
 
 /** A button in a step's row. */
 interface StepButton {
-    /** What a press leads to: new prices, or another hotkey. */
-    does: "refresh" | "change_hotkey"
     /** What it says. */
     label: string
     /** What it does, or why it does nothing right now. Only for a button that needs more words. */
@@ -57,7 +55,7 @@ interface StepButton {
  * `api/prices/build.py`.
  */
 export const PROBLEMS: Record<Problem, string> = {
-    reader_broken: "The text reader did not start, so no rewards can be read. Quit FissureLens from the tray and open it again.",
+    reader_broken: "The text reader did not start, so no rewards can be read. Quit FissureLens and open it again.",
     stream_taken: "Another program is using the game's log stream. Close WFInfo or DebugView, or press {key} on the reward screen.",
     stream_silent: "The game's log stream did not report the last reward screen, so prices can come late. Press {key} on the reward screen.",
     fullscreen: "Warframe runs in fullscreen mode, which hides the overlay. Set its display mode to Borderless or Windowed.",
@@ -79,9 +77,9 @@ const REFRESH: Record<PriceState["refresh"], string> = {
 }
 /** Why there is no sidecar to talk to. The numbers are `MAX_STARTS` and `RESTART_WINDOW` in `src-tauri/src/sidecar.rs`. */
 const DEAD: Partial<Record<Link, string>> = {
-    gone: "The part that reads the screen stopped four times in a minute and was not started again. Quit FissureLens from the tray and open it again.",
-    silent: "The part that reads the screen does not answer. Quit FissureLens from the tray and open it again.",
-    blocked: "FissureLens could not unpack or start its files. The disk may be full, or an antivirus program blocked them. It needs 300 MB. Quit FissureLens from the tray and open it again.",
+    gone: "The part that reads the screen stopped four times in a minute and was not started again. Quit FissureLens and open it again.",
+    silent: "The part that reads the screen does not answer. Quit FissureLens and open it again.",
+    blocked: "FissureLens could not unpack or start its files. The disk may be full, or an antivirus program blocked them. It needs 300 MB. Quit FissureLens and open it again.",
 }
 
 /** Why the last reward screen has no prices. */
@@ -182,7 +180,7 @@ export function findMessages({ link, status, hotkey }: Health): Message[] {
     const last: Read | undefined = status.reads[0]
     const todo = problems.filter((problem) => !CALM.includes(problem)).map((problem) => PROBLEMS[problem])
     if (!hotkey.works) {
-        todo.push("Another program uses {key}, so it does not work here. Prices still show by themselves. Pick another one in Checks.")
+        todo.push("Another program uses {key}, so it does not work here. Prices still show by themselves. Pick another one in Settings.")
     }
     const failed = last?.reason && last.reward_screen && Date.now() / 1000 - last.at < FAILED_READ_S ? last.reason : null
     // Fullscreen mode explains a black picture, and the broken reader has its own message.
@@ -307,7 +305,7 @@ function checkReading({ problems, reads }: StatusEvent, hotkey: Hotkey): Step {
  * @returns The step.
  */
 function checkPrices({ problems, prices }: StatusEvent): Step {
-    const button = { does: "refresh" as const, label: prices.refresh === "running" ? "Updating" : "Refresh", title: REFRESH[prices.refresh], ready: prices.refresh === "ready" }
+    const button = { label: prices.refresh === "running" ? "Updating" : "Refresh", title: REFRESH[prices.refresh], ready: prices.refresh === "ready" }
     const step = { name: "Prices", button }
     const problem = problems.find((each) => CALM.includes(each))
     if (problem) {
@@ -352,31 +350,18 @@ function checkOverlay({ problems, reads }: StatusEvent): Step {
 }
 
 /**
- * Check the key that reads the screen.
- *
- * @param hotkey The key.
- * @returns The step.
- */
-function checkHotkey({ key, works }: Hotkey): Step {
-    const text = works ? `Press ${sayKey(key)} to read the screen at once.` : `Another program uses ${sayKey(key)}, so it does not work here.`
-    return { name: "Hotkey", state: works ? "works" : "broken", text, button: { does: "change_hotkey", label: "Change", ready: true } }
-}
-
-/**
- * Go through the five steps between a reward screen and its prices, and the hotkey.
+ * Go through the five steps between a reward screen and its prices.
  *
  * @param health What is known.
  * @returns The steps in order.
  */
 export function findSteps({ link, status, hotkey }: Health): Step[] {
     if (link === "up" && status && hotkey) {
-        return [checkGame(status), checkTrigger(status), checkReading(status, hotkey), checkPrices(status), checkOverlay(status), checkHotkey(hotkey)]
+        return [checkGame(status), checkTrigger(status), checkReading(status, hotkey), checkPrices(status), checkOverlay(status)]
     }
     const dead = DEAD[link]
     const text = dead ? "Not known while the reader is stopped." : "Starting..."
-    return ["Warframe", "Reward screen", "Reading", "Prices", "Overlay", "Hotkey"].map((name) =>
-        dead && name === "Reading" ? { name, state: "broken", text: dead } : { name, state: "waiting", text },
-    )
+    return ["Warframe", "Reward screen", "Reading", "Prices", "Overlay"].map((name) => (dead && name === "Reading" ? { name, state: "broken", text: dead } : { name, state: "waiting", text }))
 }
 
 /**
@@ -387,11 +372,12 @@ export function findSteps({ link, status, hotkey }: Health): Step[] {
  * @returns Plain text.
  */
 export function describeDetails(version: string, health: Health): string {
-    const { status } = health
+    const { status, hotkey } = health
     const reads = status?.reads.map(describeRead) ?? []
     return [
         [`FissureLens ${version}`, status?.windows].filter(Boolean).join(", "),
         ...findSteps(health).map(({ name, state, text }) => `${name}: ${state}. ${text}`),
+        ...(hotkey ? [`Hotkey: ${hotkey.works ? "works" : "broken"}. ${describeHotkey(hotkey)}`] : []),
         ...(reads.length ? ["Last reads:", ...reads.map(({ time, result }) => `  ${time}  ${result}`)] : []),
     ].join("\n")
 }

@@ -74,6 +74,22 @@
                 "shadow": false
             },
             {
+                "label": "settings",
+                "create": false,
+                "title": "FissureLens - Settings",
+                "url": "/settings",
+                "width": 470,
+                "height": 470,
+                "preventOverflow": true,
+                "visible": false,
+                "focus": false,
+                "resizable": false,
+                "maximizable": false,
+                "backgroundColor": "#17191d",
+                "decorations": false,
+                "shadow": false
+            },
+            {
                 "label": "overlay",
                 "create": false,
                 "title": "FissureLens overlay",

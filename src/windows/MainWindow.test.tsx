@@ -34,7 +34,7 @@ vi.mock("../lib/api", () => ({
 }))
 vi.mock("../lib/health", () => ({ describePrices: () => "-", describeLastRead: () => "-", findAlert: () => null, findMessages: () => [{ tone: "good", text: "Ready." }] }))
 vi.mock("./Checks", () => ({ Checks: () => null }))
-vi.mock("./Frame", () => ({ MINIMIZE_KEY: "minimize-to", Frame: ({ children }: { children: ReactNode }) => children }))
+vi.mock("./Frame", () => ({ MINIMIZE_KEY: "minimize-to", Frame: ({ tools, children }: { tools: ReactNode; children: ReactNode }) => [tools, children] }))
 
 /** Draws the window again. */
 let draw: () => Promise<void>
@@ -56,16 +56,20 @@ afterEach(() => {
 
 test("each button opens its window and follows what the shell says about it", async () => {
     const [overlay, history] = document.querySelectorAll<HTMLButtonElement>("button.tool")
-    const pressed = () => [overlay, history].map((button) => button.getAttribute("aria-pressed"))
+    const settings = document.querySelector<HTMLButtonElement>("[aria-label=Settings]")!
+    const pressed = () => [overlay, history, settings].map((button) => button.getAttribute("aria-pressed"))
+    settings.click()
+    expect(shell.invoke).toHaveBeenLastCalledWith("toggle_window", { label: "settings" })
     history.click()
     expect(shell.invoke).toHaveBeenLastCalledWith("toggle_window", { label: "history" })
     overlay.click()
     expect(shell.invoke).toHaveBeenLastCalledWith("toggle_window", { label: "editor" })
-    expect(pressed()).toEqual(["false", "false"])
+    expect(pressed()).toEqual(["false", "false", "false"])
     act(() => shell.listeners.get("history-shown")!({ payload: true }))
-    expect(pressed()).toEqual(["false", "true"])
+    act(() => shell.listeners.get("settings-shown")!({ payload: true }))
+    expect(pressed()).toEqual(["false", "true", "true"])
     act(() => shell.listeners.get("history-shown")!({ payload: false }))
-    expect(pressed()).toEqual(["false", "false"])
+    expect(pressed()).toEqual(["false", "false", "true"])
 })
 
 test("the first settings turn the hotkey on and open the setup, and later ones do neither", async () => {
