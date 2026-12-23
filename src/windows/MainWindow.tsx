@@ -1,14 +1,13 @@
 import { invoke } from "@tauri-apps/api/core"
-import { emitTo } from "@tauri-apps/api/event"
 import { type ReactNode, useEffect, useRef, useState } from "react"
 import { setHotkey, useHealth, useVersion } from "../lib/api"
 import { describeLastRead, describePrices, findAlert, findMessages } from "../lib/health"
 import { formatPlatinum } from "../lib/format"
 import type { ApiEvent, StatusEvent } from "../lib/types"
-import { SETUP_PART, type SetupPart } from "../setup/events"
+import { openSetup } from "../setup/events"
 import { Checks } from "./Checks"
-import { Frame } from "./Frame"
-import { useShown } from "./useShown"
+import { Frame, MINIMIZE_KEY } from "./Frame"
+import { useToggle } from "./useShown"
 
 /** Props for WindowButton. */
 interface WindowButtonProps {
@@ -21,20 +20,30 @@ interface WindowButtonProps {
 }
 
 /**
- * A button that opens one of the other windows and closes it again. The player can also close that window with its own button, so the shell says
- * when it is open.
+ * A large button that opens one of the other windows and closes it again.
  *
  * @param props Which window, and how the button looks.
  */
 function WindowButton({ label, text, children }: WindowButtonProps) {
-    const open = useShown(label)
-
     return (
-        <button className="tool" aria-pressed={open} onClick={() => void invoke("toggle_window", { label })}>
+        <button className="tool" {...useToggle(label)}>
             <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
                 {children}
             </svg>
             {text}
+        </button>
+    )
+}
+
+/** The gear in the title bar. The settings are not needed often, so it is smaller than the other two buttons. */
+function SettingsButton() {
+    return (
+        <button aria-label="Settings" title="Settings" {...useToggle("settings")}>
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                <circle cx="12" cy="12" r="3.4" />
+                <circle cx="12" cy="12" r="6.6" />
+                <path d="M12 2.5v3.2M12 18.3v3.2M2.5 12h3.2M18.3 12h3.2M5.3 5.3l2.3 2.3M16.4 16.4l2.3 2.3M5.3 18.7l2.3-2.3M16.4 7.6l2.3-2.3" />
+            </svg>
         </button>
     )
 }
@@ -53,16 +62,6 @@ function describeRun(run: StatusEvent["run"]): string {
 }
 
 /**
- * Open the setup, or bring it to the front.
- *
- * @param part What it should show.
- */
-async function openSetup(part: SetupPart): Promise<void> {
-    await emitTo("setup", SETUP_PART, part)
-    await invoke("open_window", { label: "setup" })
-}
-
-/**
  * The small window: the prices, the last read, the running game's rewards and one sentence that says how things are. The Checks button opens the
  * details below it and closes them again, and the other two buttons do the same with their windows. It is there for as long as the app runs, so it
  * also keeps the tray icon up to date, turns the hotkey on and opens the setup on the first start.
@@ -78,12 +77,17 @@ export function MainWindow() {
     const alert = findAlert(messages)
 
     /**
-     * Do what the saved settings ask for, once. They come again after every change and every new connection.
+     * Do what the saved settings ask for. They come again after every change and every new connection, and the hotkey and the setup only count once.
      *
      * @param event Any event from the sidecar.
      */
     function onEvent(event: ApiEvent): void {
-        if (event.type !== "settings" || started.current) {
+        if (event.type !== "settings") {
+            return
+        }
+        localStorage.setItem(MINIMIZE_KEY, event.minimize_to)
+        void invoke("set_minimize_to", { tray: event.minimize_to === "tray" })
+        if (started.current) {
             return
         }
         started.current = true
@@ -98,7 +102,7 @@ export function MainWindow() {
     }, [alert])
 
     return (
-        <Frame title="FissureLens" version={version} fit stretch>
+        <Frame title="FissureLens" version={version} fit stretch tools={<SettingsButton />}>
             <div className="summary">
                 <dl>
                     <div>
@@ -135,7 +139,7 @@ export function MainWindow() {
                     </svg>
                 </button>
             </div>
-            {checking ? <Checks health={health} version={version} onSetup={(part) => void openSetup(part)} /> : null}
+            {checking ? <Checks health={health} version={version} /> : null}
         </Frame>
     )
 }

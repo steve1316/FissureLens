@@ -34,7 +34,7 @@ const PRICES: RewardsReadEvent = {
     cards: [{ left: 100, top: 200, width: 320, height: 320, name: "Lex Prime Barrel", platinum: 12, ducats: 45, volume: 64, note: null, vaulted: false, best: true }],
 }
 
-const SETTINGS: SettingsEvent = { type: "settings", best_rule: "platinum", overlay: null, hotkey: "Ctrl+F8", setup_done: true, seen_version: "" }
+const SETTINGS: SettingsEvent = { type: "settings", best_rule: "platinum", overlay: null, hotkey: "Ctrl+F8", setup_done: true, seen_version: "", minimize_to: "taskbar" }
 const SAMPLE: ApiEvent = { type: "sample", count: 4, window: PRICES.window, scale: 1.33 }
 
 /** The connection that the window opened last. */

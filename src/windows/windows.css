@@ -110,6 +110,10 @@ html:has(.app):not(.taller) {
     margin-left: auto;
 }
 
+.app header [aria-pressed="true"] {
+    color: var(--blue);
+}
+
 .app header .close:hover {
     background: #c42b1c;
     color: #fff;
@@ -155,9 +159,73 @@ html:has(.app):not(.taller) {
     background: #6ad1f8;
 }
 
+.app .choice {
+    display: flex;
+}
+
+.app .choice button {
+    flex: auto;
+    margin-left: -1px;
+    padding: 4px 6px;
+    white-space: nowrap;
+}
+
+.app .choice button:first-child {
+    margin-left: 0;
+}
+
+.app .choice button[aria-pressed="true"] {
+    background: var(--hover);
+    box-shadow: inset 0 -2px var(--blue);
+    color: var(--blue);
+    font-weight: 600;
+}
+
+.app .switch {
+    position: relative;
+    flex: none;
+    width: 32px;
+    height: 16px;
+    margin: 0;
+    appearance: none;
+    background: var(--edge);
+    cursor: pointer;
+}
+
+.app .switch::after {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 12px;
+    height: 12px;
+    background: #dfe8f1;
+    content: "";
+    transition: left 0.12s;
+}
+
+.app .switch:checked {
+    background: var(--blue);
+}
+
+.app .switch:checked::after {
+    left: 18px;
+}
+
+.app .switch:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+}
+
 .app :focus-visible {
     outline: 2px solid var(--blue);
     outline-offset: -2px;
+}
+
+.app kbd {
+    background: var(--bar);
+    border: 1px solid var(--edge);
+    font: inherit;
+    font-weight: 600;
 }
 
 .app .hint {

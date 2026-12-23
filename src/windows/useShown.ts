@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core"
 import { Window, getCurrentWindow } from "@tauri-apps/api/window"
 import { useEffect, useState } from "react"
 
@@ -31,4 +32,15 @@ export function useShown(label: string): boolean {
     }, [label])
 
     return shown
+}
+
+/**
+ * Make a button open one of the other windows and close it again. The player can also close that window with its own button, so the shell says when
+ * it is open.
+ *
+ * @param label The window's name in `tauri.conf.json`.
+ * @returns What the button needs.
+ */
+export function useToggle(label: string) {
+    return { "aria-pressed": useShown(label), onClick: () => void invoke("toggle_window", { label }) }
 }

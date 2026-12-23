@@ -2,15 +2,17 @@
 import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
-import { Frame } from "./Frame"
+import { Frame, MINIMIZE_KEY } from "./Frame"
 
+/** Stands in for the shell. */
+const invoke = vi.hoisted(() => vi.fn())
+vi.mock("@tauri-apps/api/core", () => ({ invoke }))
 /** Stands in for the window. */
 const own = vi.hoisted(() => ({
     minimized: false,
     onResize: () => undefined as void,
     setSize: vi.fn(),
     setPosition: vi.fn(),
-    show: vi.fn(),
     outerPosition: () => Promise.resolve({ x: 0, y: 0 }),
     isMinimized: () => Promise.resolve(own.minimized),
     onResized: (handler: () => void) => {
@@ -61,7 +63,17 @@ afterEach(() => {
 
 test("only the main window shows itself", async () => {
     await vi.waitFor(() => expect(own.setSize).toHaveBeenCalled())
-    expect(own.show).not.toHaveBeenCalled()
+    expect(invoke).not.toHaveBeenCalled()
+})
+
+test("the main window tells the shell where it goes when it is minimized", async () => {
+    for (const place of ["taskbar", "tray"]) {
+        localStorage.setItem(MINIMIZE_KEY, place)
+        const root = createRoot(document.createElement("div"))
+        await act(async () => root.render(<Frame title="FissureLens" fit stretch children={null} />))
+        await vi.waitFor(() => expect(invoke).toHaveBeenLastCalledWith("show_first", { tray: place === "tray" }))
+        act(() => root.unmount())
+    }
 })
 
 test("the window is as tall as its content", async () => {

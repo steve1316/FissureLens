@@ -11,8 +11,8 @@ const MARKS: Record<Step["state"], [string, string]> = {
 interface Props {
     /** The steps in order. */
     steps: Step[]
-    /** Called when the player presses a step's button. */
-    onPress?: (does: NonNullable<Step["button"]>["does"]) => void
+    /** Called when the player presses the button. Only one step has one. */
+    onPress?: () => void
 }
 
 /**
@@ -31,7 +31,7 @@ export function Steps({ steps, onPress }: Props) {
                     <b>{name}</b>
                     <p>{text}</p>
                     {button ? (
-                        <button title={button.title} disabled={!button.ready} onClick={() => onPress?.(button.does)}>
+                        <button title={button.title} disabled={!button.ready} onClick={onPress}>
                             {button.label}
                         </button>
                     ) : null}

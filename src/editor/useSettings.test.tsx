@@ -10,6 +10,9 @@ import { type SettingsStore, useSettings } from "./useSettings"
 /** Stands in for the request that saves. */
 const postSettings = vi.hoisted(() => vi.fn())
 vi.mock("../lib/api", () => ({ postSettings }))
+/** What the hook wants to do when the app ends. */
+let quit: () => void
+vi.mock("../lib/useQuitting", () => ({ useQuitting: (onQuit: () => void) => (quit = onQuit) }))
 
 /** What the hook returned last. */
 let store: SettingsStore
@@ -39,7 +42,7 @@ function sized(size: number): AppSettings {
  * @returns The event.
  */
 function savedAs({ bestRule, look }: AppSettings): SettingsEvent {
-    return { type: "settings", best_rule: bestRule, overlay: makeDocument(look), hotkey: "Ctrl+F8", setup_done: true, seen_version: "" }
+    return { type: "settings", best_rule: bestRule, overlay: makeDocument(look), hotkey: "Ctrl+F8", setup_done: true, seen_version: "", minimize_to: "taskbar" }
 }
 
 beforeEach(async () => {
@@ -75,6 +78,14 @@ test("quick changes are saved once, and a failed save is sent again", async () =
     expect(postSettings).toHaveBeenCalledOnce()
     await act(() => vi.advanceTimersByTimeAsync(1500))
     expect([postSettings.mock.calls.length, store.saved]).toEqual([2, true])
+})
+
+test("quitting saves the last change at once, and nothing when it is already saved", async () => {
+    await act(async () => quit())
+    expect(postSettings).not.toHaveBeenCalled()
+    act(() => store.change(sized(120)))
+    await act(async () => quit())
+    expect(postSettings).toHaveBeenCalledExactlyOnceWith(sized(120))
 })
 
 test("a held key is one step to undo", () => {

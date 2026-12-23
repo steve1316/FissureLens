@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core"
 import { LogicalSize, PhysicalPosition } from "@tauri-apps/api/dpi"
 import { currentMonitor, getCurrentWindow } from "@tauri-apps/api/window"
 import { type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react"
@@ -8,6 +9,8 @@ import "./windows.css"
 const NARROWEST = 454
 /** Where the page keeps the width between launches. It is needed before the sidecar is up, so it is not one of the sidecar's settings. */
 const WIDTH_KEY = "window-width"
+/** Where the main window goes when it is minimized, `taskbar` or `tray`. The page keeps a copy, because it needs it before the settings arrive. */
+export const MINIMIZE_KEY = "minimize-to"
 
 /** Sets the size of a window that follows its content. */
 interface Sizer {
@@ -31,6 +34,8 @@ interface Props {
     fit?: boolean
     /** Whether the player can change the width of a window that fits its content. The page then remembers it, and shows the window once it has it. */
     stretch?: boolean
+    /** More buttons for the title bar, before Minimize. */
+    tools?: ReactNode
     /** What is in the window. */
     children: ReactNode
 }
@@ -75,8 +80,8 @@ function makeSizer(stretch: boolean): Sizer {
             }
         } finally {
             // Whatever went wrong, a window that never shows is worse than one with the wrong width.
-            // Showing it also brings it to the front. `setFocus` would fake an Alt key press when Windows says no, and the game would get it.
-            await own.show()
+            // The shell knows whether it should start minimized.
+            await invoke("show_first", { tray: localStorage.getItem(MINIMIZE_KEY) === "tray" })
         }
     }
 
@@ -155,11 +160,11 @@ function Edge({ setWidth, keepWidth }: Pick<Sizer, "setWidth" | "keepWidth">) {
 }
 
 /**
- * A window with our own thin title bar. It moves by the bar, and closing it only hides it, so that nothing in it is lost.
+ * A window with our own thin title bar. It moves by the bar. Closing the main window ends the app. The others only hide, so nothing in them is lost.
  *
  * @param props The title and the content.
  */
-export function Frame({ title, version, fit = false, stretch = false, children }: Props) {
+export function Frame({ title, version, fit = false, stretch = false, tools, children }: Props) {
     const all = useRef<HTMLDivElement>(null)
     const [sizer] = useState(() => makeSizer(stretch))
 
@@ -203,6 +208,7 @@ export function Frame({ title, version, fit = false, stretch = false, children }
                 <img src={icon} alt="" draggable={false} />
                 <b>{title}</b>
                 {version ? <span>{version}</span> : null}
+                {tools}
                 <button aria-label="Minimize" onClick={() => void getCurrentWindow().minimize()}>
                     <svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true">
                         <path d="M0 5.5h10" stroke="currentColor" />

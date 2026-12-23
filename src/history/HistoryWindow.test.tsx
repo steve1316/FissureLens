@@ -8,6 +8,7 @@ import { HistoryWindow } from "./HistoryWindow"
 /** Stands in for the sidecar and the Save dialog. */
 const api = vi.hoisted(() => ({
     onEvent: (() => undefined) as (event: ApiEvent) => void,
+    quit: (): void => undefined,
     getHistory: vi.fn(),
     getScreens: vi.fn(),
     postPick: vi.fn(),
@@ -22,6 +23,7 @@ vi.mock("../lib/api", () => ({
         return "up"
     },
 }))
+vi.mock("../lib/useQuitting", () => ({ useQuitting: (onQuit: () => void) => (api.quit = onQuit) }))
 vi.mock("@tauri-apps/plugin-dialog", () => ({ save: api.save }))
 vi.mock("../windows/Frame", () => ({ Frame: ({ children }: { children: ReactNode }) => children }))
 
@@ -168,6 +170,15 @@ test("a run is deleted for good after 10 seconds, or when another one is deleted
     expect(api.deleteRun).toHaveBeenLastCalledWith(2, clickedAt + 4)
     expect(document.querySelector(".undo")).toBeNull()
     expect(document.querySelector(".empty")?.textContent).toContain("No relics yet")
+})
+
+test("quitting deletes at once what could still be undone", async () => {
+    await act(async () => api.quit())
+    expect(api.deleteRun).not.toHaveBeenCalled()
+    const clickedAt = Date.now() / 1000
+    await click(all(".delete")[0])
+    await act(async () => api.quit())
+    expect(api.deleteRun).toHaveBeenCalledExactlyOnceWith(3, clickedAt)
 })
 
 test("the CSV leaves out a run that is about to be deleted", async () => {

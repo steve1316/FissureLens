@@ -1,5 +1,7 @@
 // Turns a key press into a hotkey's name, such as `Ctrl+F8`. The shell understands these names.
 
+import type { Hotkey } from "./api"
+
 /** What a key press means for the hotkey: a key to use, or a sentence that says why not. */
 export type Pressed = { key: string } | { problem: string }
 
@@ -64,6 +66,16 @@ export function readKeys(press: KeyPress): Pressed | null {
  */
 export function sayKey(key: string): string {
     return key === "`" ? "the ` key" : key
+}
+
+/**
+ * Say what the hotkey does, or why it does nothing.
+ *
+ * @param hotkey The hotkey.
+ * @returns One sentence.
+ */
+export function describeHotkey({ key, works }: Hotkey): string {
+    return works ? `Press ${sayKey(key)} to read the screen at once.` : `Another program uses ${sayKey(key)}, so it does not work here.`
 }
 
 /**

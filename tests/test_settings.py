@@ -7,6 +7,7 @@ import pytest
 
 from api.store.db import open_db
 from api.store.settings import DUCATS
+from api.store.settings import TRAY
 from api.store.settings import Settings
 from api.store.settings import load_settings
 from api.store.settings import save_settings
@@ -18,7 +19,7 @@ def test_settings_survive_restart(tmp_path: Path) -> None:
     Args:
         tmp_path: A new folder from pytest.
     """
-    chosen = Settings(DUCATS, {"version": 1, "look": {"size": 110}}, "Ctrl+F7", True, "1.0.0")
+    chosen = Settings(DUCATS, {"version": 1, "look": {"size": 110}}, "Ctrl+F7", True, "1.0.0", TRAY)
     with closing(open_db(tmp_path / "test.db")) as db:
         assert load_settings(db) == Settings()
         assert load_settings(db, "Ctrl+F8").hotkey == "Ctrl+F8"
@@ -29,7 +30,7 @@ def test_settings_survive_restart(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     ("key", "value"),
-    [("best_rule", "luck"), ("overlay", "{broken"), ("overlay", "[1]"), ("hotkey", ""), ("hotkey", "F" * 41), ("setup_done", "yes"), ("seen_version", "1" * 21)],
+    [("best_rule", "luck"), ("overlay", "{broken"), ("overlay", "[1]"), ("hotkey", ""), ("hotkey", "F" * 41), ("setup_done", "yes"), ("seen_version", "1" * 21), ("minimize_to", "dock")],
 )
 def test_damaged_value_has_its_default(tmp_path: Path, key: str, value: str) -> None:
     """One damaged value does not take the others with it.
@@ -39,7 +40,7 @@ def test_damaged_value_has_its_default(tmp_path: Path, key: str, value: str) -> 
         key: The row that is damaged.
         value: What it says.
     """
-    chosen = Settings(DUCATS, {"version": 1}, "Ctrl+F7", True, "1.0.0")
+    chosen = Settings(DUCATS, {"version": 1}, "Ctrl+F7", True, "1.0.0", TRAY)
     with closing(open_db(tmp_path / "test.db")) as db:
         save_settings(db, chosen)
         db.execute("UPDATE setting SET value = ? WHERE key = ?", (value, key))

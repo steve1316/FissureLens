@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { type Health, PROBLEMS, checkSetup, describeFailureOnGame, describePrices, findAlert, findMessages, findSteps } from "./health"
+import { type Health, PROBLEMS, checkSetup, describeDetails, describeFailureOnGame, describePrices, findAlert, findMessages, findSteps } from "./health"
 import type { PriceState, Problem, Read, StatusEvent } from "./types"
 
 const HOTKEY = { key: "Ctrl+F8", works: true }
@@ -43,7 +43,7 @@ function step(name: string, changes: Partial<StatusEvent> = {}) {
 
 test("all is well", () => {
     expect(findMessages(healthWith())).toEqual([{ text: "Ready. Prices show by themselves when rewards appear. If they do not, press Ctrl+F8.", tone: "fine" }])
-    expect(findSteps(healthWith()).map(({ state }) => state)).toEqual(Array(6).fill("works"))
+    expect(findSteps(healthWith()).map(({ state }) => state)).toEqual(Array(5).fill("works"))
 })
 
 test.each(Object.keys(PROBLEMS) as Problem[])("the problem %s gets a sentence of its own", (problem) => {
@@ -96,15 +96,18 @@ test("the game's row never guesses the window mode", () => {
 })
 
 test("the Prices row has a button that says why it cannot be pressed", () => {
-    expect(findSteps(healthWith()).flatMap(({ button }) => button?.does ?? [])).toEqual(["refresh", "change_hotkey"])
+    expect(findSteps(healthWith()).flatMap(({ button }) => button?.label ?? [])).toEqual(["Refresh"])
     expect(step("Prices").button).toMatchObject({ label: "Refresh", ready: true })
     expect(step("Prices", { prices: { ...PRICES, left: 9, refresh: "running" } }).button).toMatchObject({ label: "Updating", ready: false })
     expect(step("Prices", { prices: { ...PRICES, refresh: "young" } }).button).toMatchObject({ title: "All prices are only a few minutes old.", ready: false })
 })
 
-test("the hotkey row says when another program has the key", () => {
-    expect(step("Hotkey")).toMatchObject({ state: "works", text: "Press Ctrl+F8 to read the screen at once." })
-    expect(findSteps({ ...healthWith(), hotkey: { key: "`", works: false } }).at(-1)).toMatchObject({ state: "broken", text: "Another program uses the ` key, so it does not work here." })
+test("a hotkey that another program has is a message and a line in the details, and no step", () => {
+    const health: Health = { ...healthWith(), hotkey: { key: "`", works: false } }
+    expect(findMessages(health)[0]).toMatchObject({ tone: "act", text: expect.stringContaining("Pick another one in Settings.") })
+    expect(findSteps(health).map(({ name }) => name)).not.toContain("Hotkey")
+    expect(describeDetails("1.0.0", health)).toContain("Hotkey: broken. Another program uses the ` key, so it does not work here.")
+    expect(describeDetails("1.0.0", healthWith())).toContain("Hotkey: works. Press Ctrl+F8 to read the screen at once.")
 })
 
 test("the setup says what the game needs, and goes on without it", () => {

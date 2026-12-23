@@ -25,7 +25,7 @@ function close(): void {
 }
 
 /**
- * The setup: the game, the hotkey and the look, one after the other. It opens by itself until the player has been through it once. The Checks can
+ * The setup: the game, the hotkey and the look, one after the other. It opens by itself until the player has been through it once. Settings can
  * open it again, or only its hotkey step. Like the other windows it is made hidden and only ever hides.
  */
 export function SetupWindow() {

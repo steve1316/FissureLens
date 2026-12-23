@@ -53,7 +53,7 @@ class NewSettings(BaseModel):
 
 
 class NewChoices(BaseModel):
-    """What the setup and the main window send. Only the values that change are in it."""
+    """What the setup, the main window and the Settings window send. Only the values that change are in it."""
 
     # The key that reads the screen.
     hotkey: str | None = Field(None, min_length=1, max_length=MAX_HOTKEY)
@@ -61,6 +61,8 @@ class NewChoices(BaseModel):
     setup_done: bool | None = None
     # The version whose news the player has seen.
     seen_version: str | None = Field(None, max_length=MAX_VERSION)
+    # Where the main window goes when the player minimizes it.
+    minimize_to: Literal["taskbar", "tray"] | None = None
 
 
 class Sample(BaseModel):

@@ -3,6 +3,7 @@ import { PROBLEMS } from "../lib/health"
 import type { StatusEvent } from "../lib/types"
 import { type Align, type BestRule, LAYOUTS, type Look, OPACITY, type PlatinumSide, SIZE, arrange, defaultLook } from "../overlay/look"
 import { SMALL_TEXT, findCovered, panelEdge } from "../overlay/place"
+import { Choice } from "../windows/Choice"
 import { LineList, type Order } from "./LineList"
 import { Preview } from "./Preview"
 import type { SampleControl } from "./useSample"
@@ -35,20 +36,6 @@ const RULES: [BestRule, string][] = [
 ]
 /** How many rewards the preview can show. */
 const COUNTS = [1, 2, 3, 4].map((count): [number, string] => [count, String(count)])
-/** Props for Choice. */
-interface ChoiceProps<Value> {
-    /** What is being chosen, for screen readers. */
-    label: string
-    /** The values and their names. */
-    options: [Value, string][]
-    /** The chosen value. */
-    value: Value
-    /** The values that cannot be chosen now. */
-    disabled?: Value[]
-    /** Called with the new value. */
-    onChange: (value: Value) => void
-}
-
 /** Props for Slider. */
 interface SliderProps {
     /** Its name. */
@@ -71,23 +58,6 @@ interface Props {
     sample: SampleControl
     /** How things are, or null without a connection. */
     status: StatusEvent | null
-}
-
-/**
- * A row of buttons of which one is on.
- *
- * @param props The options and the chosen one.
- */
-function Choice<Value extends string | number>({ label, options, value, disabled, onChange }: ChoiceProps<Value>) {
-    return (
-        <div className="choice" role="group" aria-label={label}>
-            {options.map(([option, name]) => (
-                <button key={option} aria-pressed={option === value} disabled={disabled?.includes(option)} onClick={() => option !== value && onChange(option)}>
-                    {name}
-                </button>
-            ))}
-        </div>
-    )
 }
 
 /**
