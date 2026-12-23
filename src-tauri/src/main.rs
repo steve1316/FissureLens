@@ -49,6 +49,10 @@ const TRAY: &str = "tray";
 const TOOLTIP: &str = "FissureLens";
 /// The tray icon with an amber dot, for when the player has to do something.
 const ALERT_ICON: Image<'_> = include_image!("../assets/icon/tray-alert.png");
+/// The amber dot alone, for the corner of the taskbar button.
+const BADGE: Image<'_> = include_image!("../assets/icon/badge.png");
+/// How long Windows needs to make the taskbar button of a window that shows. Before that, it forgets the dot.
+const BUTTON_TIME: Duration = Duration::from_millis(500);
 
 /// The hotkey as the windows show it.
 #[derive(Clone, Serialize)]
@@ -62,6 +66,15 @@ struct Hotkey {
 /// The hotkey that the player wants. There is none until the main window has read the settings.
 #[derive(Default)]
 struct WantedHotkey(Mutex<Option<Hotkey>>);
+
+/// What we have to remember about the main window.
+#[derive(Default)]
+struct MainWindow {
+    /// Whether it hides in the tray when it is minimized.
+    to_tray: AtomicBool,
+    /// Whether its taskbar button has the amber dot.
+    alert: AtomicBool,
+}
 
 /// Tell a window where the sidecar listens and which token it expects.
 #[tauri::command]
@@ -145,9 +158,32 @@ fn toggle_window(app: AppHandle, label: &str) -> tauri::Result<()> {
     }
 }
 
-/// Mark the tray icon while the player has to do something, and say what. The main window decides that.
+/// Show the main window for the first time, once its page knows how large it is. The page knows the last choice, because the settings come later.
 #[tauri::command]
-fn set_alert(app: AppHandle, alert: Option<String>) -> tauri::Result<()> {
+fn show_first(app: AppHandle, main: State<'_, MainWindow>, tray: bool) {
+    main.to_tray.store(tray, SeqCst);
+    if let Some(window) = app.get_webview_window(MAIN) {
+        // Showing it also brings it to the front.
+        let _ = window.show();
+        mark_button_soon(&app);
+    }
+}
+
+/// Choose whether the main window hides in the tray when it is minimized. The page says so whenever the settings arrive.
+#[tauri::command]
+fn set_minimize_to(main: State<'_, MainWindow>, tray: bool) {
+    main.to_tray.store(tray, SeqCst);
+}
+
+/// Mark the tray icon and the taskbar button while the player has to do something, and say what. The main window decides that.
+#[tauri::command]
+fn set_alert(
+    app: AppHandle,
+    main: State<'_, MainWindow>,
+    alert: Option<String>,
+) -> tauri::Result<()> {
+    main.alert.store(alert.is_some(), SeqCst);
+    mark_button(&app);
     let Some(tray) = app.tray_by_id(TRAY) else {
         return Ok(());
     };
@@ -161,6 +197,23 @@ fn set_alert(app: AppHandle, alert: Option<String>) -> tauri::Result<()> {
             tray.set_tooltip(Some(TOOLTIP))
         }
     }
+}
+
+/// Put the amber dot on the main window's taskbar button, or take it off.
+fn mark_button(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(MAIN) {
+        let alert = app.state::<MainWindow>().alert.load(SeqCst);
+        let _ = window.set_overlay_icon(alert.then_some(BADGE));
+    }
+}
+
+/// Do the same after the window was hidden, because its taskbar button is a new one then.
+fn mark_button_soon(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(BUTTON_TIME);
+        mark_button(&app);
+    });
 }
 
 /// Hide a window. Tauri may not have noticed that it is minimized, and would then break it for good.
@@ -212,6 +265,7 @@ fn close_toggled(app: &AppHandle) {
 fn show_main(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(MAIN) {
         bring_up(&window);
+        mark_button_soon(app);
     }
 }
 
@@ -288,6 +342,7 @@ fn main() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .manage(WantedHotkey::default())
+        .manage(MainWindow::default())
         .setup(|app| {
             let api = Api::new()?;
             app.manage(api.clone());
@@ -320,10 +375,15 @@ fn main() {
                 }
             }
             // Minimizing has no event of its own. It arrives as a new size, also when the taskbar did it.
-            WindowEvent::Resized(_)
-                if window.label() == MAIN && window.is_minimized().unwrap_or(false) =>
-            {
-                close_toggled(window.app_handle())
+            WindowEvent::Resized(_) if window.label() == MAIN => {
+                let main = window.state::<MainWindow>();
+                if !window.is_minimized().unwrap_or(false) {
+                    return;
+                }
+                close_toggled(window.app_handle());
+                if main.to_tray.load(SeqCst) {
+                    hide(window);
+                }
             }
             _ => {}
         })
@@ -334,6 +394,8 @@ fn main() {
             get_stage,
             open_window,
             toggle_window,
+            show_first,
+            set_minimize_to,
             set_alert
         ])
         .run(tauri::generate_context!())

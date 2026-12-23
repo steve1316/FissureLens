@@ -230,6 +230,8 @@ export interface Choices {
     setup_done: boolean
     /** The version whose news the player has seen, or empty when there was none yet. */
     seen_version: string
+    /** Where the main window goes when the player minimizes it. */
+    minimize_to: "taskbar" | "tray"
 }
 
 /** What the player chose. Sent on every new connection and after every save. */

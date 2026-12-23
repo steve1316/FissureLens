@@ -7,7 +7,7 @@ import { formatPlatinum } from "../lib/format"
 import type { ApiEvent, StatusEvent } from "../lib/types"
 import { SETUP_PART, type SetupPart } from "../setup/events"
 import { Checks } from "./Checks"
-import { Frame } from "./Frame"
+import { Frame, MINIMIZE_KEY } from "./Frame"
 import { useShown } from "./useShown"
 
 /** Props for WindowButton. */
@@ -78,12 +78,17 @@ export function MainWindow() {
     const alert = findAlert(messages)
 
     /**
-     * Do what the saved settings ask for, once. They come again after every change and every new connection.
+     * Do what the saved settings ask for. They come again after every change and every new connection, and the hotkey and the setup only count once.
      *
      * @param event Any event from the sidecar.
      */
     function onEvent(event: ApiEvent): void {
-        if (event.type !== "settings" || started.current) {
+        if (event.type !== "settings") {
+            return
+        }
+        localStorage.setItem(MINIMIZE_KEY, event.minimize_to)
+        void invoke("set_minimize_to", { tray: event.minimize_to === "tray" })
+        if (started.current) {
             return
         }
         started.current = true

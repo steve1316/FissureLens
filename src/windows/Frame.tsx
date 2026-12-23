@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core"
 import { LogicalSize, PhysicalPosition } from "@tauri-apps/api/dpi"
 import { currentMonitor, getCurrentWindow } from "@tauri-apps/api/window"
 import { type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react"
@@ -8,6 +9,8 @@ import "./windows.css"
 const NARROWEST = 454
 /** Where the page keeps the width between launches. It is needed before the sidecar is up, so it is not one of the sidecar's settings. */
 const WIDTH_KEY = "window-width"
+/** Where the main window goes when it is minimized, `taskbar` or `tray`. The page keeps a copy, because it needs it before the settings arrive. */
+export const MINIMIZE_KEY = "minimize-to"
 
 /** Sets the size of a window that follows its content. */
 interface Sizer {
@@ -75,8 +78,8 @@ function makeSizer(stretch: boolean): Sizer {
             }
         } finally {
             // Whatever went wrong, a window that never shows is worse than one with the wrong width.
-            // Showing it also brings it to the front. `setFocus` would fake an Alt key press when Windows says no, and the game would get it.
-            await own.show()
+            // The shell knows whether it should start minimized.
+            await invoke("show_first", { tray: localStorage.getItem(MINIMIZE_KEY) === "tray" })
         }
     }
 

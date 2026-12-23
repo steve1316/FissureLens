@@ -34,7 +34,7 @@ vi.mock("../lib/api", () => ({
 }))
 vi.mock("../lib/health", () => ({ describePrices: () => "-", describeLastRead: () => "-", findAlert: () => null, findMessages: () => [{ tone: "good", text: "Ready." }] }))
 vi.mock("./Checks", () => ({ Checks: () => null }))
-vi.mock("./Frame", () => ({ Frame: ({ children }: { children: ReactNode }) => children }))
+vi.mock("./Frame", () => ({ MINIMIZE_KEY: "minimize-to", Frame: ({ children }: { children: ReactNode }) => children }))
 
 /** Draws the window again. */
 let draw: () => Promise<void>
@@ -77,6 +77,14 @@ test("the first settings turn the hotkey on and open the setup, and later ones d
     await act(async () => shell.receive({ ...settings, hotkey: "F6" }))
     expect(shell.setHotkey).toHaveBeenCalledOnce()
     expect(shell.emitTo).toHaveBeenCalledOnce()
+})
+
+test("the shell hears where to minimize to from all settings", async () => {
+    for (const minimize_to of ["taskbar", "tray"]) {
+        await act(async () => shell.receive({ type: "settings", hotkey: "`", setup_done: true, minimize_to }))
+        expect(shell.invoke).toHaveBeenLastCalledWith("set_minimize_to", { tray: minimize_to === "tray" })
+        expect(localStorage.getItem("minimize-to")).toBe(minimize_to)
+    }
 })
 
 test("the setup stays closed once it is done", async () => {

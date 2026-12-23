@@ -38,6 +38,7 @@ def test_token_required() -> None:
         ("/shown", {"screen": 7, "covers_pick": True}),
         ("/settings", {"best_rule": "ducats", "overlay": {"any": 1}}),
         ("/choices", {"setup_done": True}),
+        ("/choices", {"minimize_to": "tray"}),
         ("/refresh", None),
         ("/sample", {"count": 4}),
     ]
@@ -45,7 +46,7 @@ def test_token_required() -> None:
         for headers, code in (({}, 401), ({"Authorization": "Bearer wrong"}, 401), ({"Authorization": f"Bearer {TOKEN}"}, 200)):
             assert calls == []
             assert [client.post(path, headers=headers, json=body).status_code for path, body in requests] == [code] * len(requests)
-        assert calls == ["read", (7, True), {"best_rule": "ducats", "overlay": {"any": 1}}, {"setup_done": True}, "refresh", 4]
+        assert calls == ["read", (7, True), {"best_rule": "ducats", "overlay": {"any": 1}}, {"setup_done": True}, {"minimize_to": "tray"}, "refresh", 4]
 
         for address in ("/ws", "/ws?token=wrong"):
             with pytest.raises(WebSocketDisconnect) as refused, client.websocket_connect(address):
@@ -56,7 +57,15 @@ def test_token_required() -> None:
 
 
 @pytest.mark.parametrize(
-    ("path", "body"), [("/settings", {"best_rule": "luck", "overlay": {}}), ("/sample", {"count": 0}), ("/sample", {"count": 5}), ("/choices", {"hotkey": ""}), ("/choices", {"hotkey": "F" * 41})]
+    ("path", "body"),
+    [
+        ("/settings", {"best_rule": "luck", "overlay": {}}),
+        ("/sample", {"count": 0}),
+        ("/sample", {"count": 5}),
+        ("/choices", {"hotkey": ""}),
+        ("/choices", {"hotkey": "F" * 41}),
+        ("/choices", {"minimize_to": "dock"}),
+    ],
 )
 def test_wrong_values_are_refused(path: str, body: dict) -> None:
     """A value that the service cannot use never reaches it.
