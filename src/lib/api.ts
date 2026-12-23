@@ -13,8 +13,11 @@ const RETRY_MS = 1000
 /** After this many tries in a row, the sidecar is not just starting. */
 const PATIENT_TRIES = 40
 
-/** The connection to the sidecar: up, not there yet, not answering, or gone because it stopped too often. */
-export type Link = "up" | "starting" | "silent" | "gone"
+/** The connection to the sidecar: up, not there yet, not answering, gone because it stopped too often, or blocked from starting at all. */
+export type Link = "up" | "starting" | "silent" | "gone" | "blocked"
+
+/** What the shell says about the sidecar, see `src-tauri/src/sidecar.rs`. */
+type Stage = "unpacking" | "started" | "gone" | "blocked"
 
 /** Where the sidecar listens. */
 interface Api {
@@ -223,13 +226,17 @@ export function useEvents(onEvent: (event: ApiEvent) => void): Link {
 
         /** Plan the next try. The shell never starts a sidecar again that it has given up, so there is none then. */
         async function planRetry(): Promise<void> {
-            const gone = await invoke<boolean>("has_given_up").catch(() => false)
+            const stage = await invoke<Stage>("get_stage").catch(() => "started" as const)
             if (stopped) {
                 return
             }
-            if (gone) {
-                setLink("gone")
+            if (stage === "gone" || stage === "blocked") {
+                setLink(stage)
             } else {
+                // A slow disk can take minutes to unpack. The sidecar's own time starts after that.
+                if (stage === "unpacking") {
+                    tries = 0
+                }
                 timer = window.setTimeout(connect, RETRY_MS)
             }
         }

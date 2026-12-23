@@ -77,10 +77,12 @@ const REFRESH: Record<PriceState["refresh"], string> = {
     limited: "warframe.market is busy. The update goes on by itself.",
     young: "All prices are only a few minutes old.",
 }
-/** Why the sidecar is gone. The numbers are `MAX_STARTS` and `RESTART_WINDOW` in `src-tauri/src/sidecar.rs`. */
-const GONE = "The part that reads the screen stopped four times in a minute and was not started again. Quit FissureLens from the tray and open it again."
-/** The sidecar runs, but nobody answers. */
-const SILENT = "The part that reads the screen does not answer. Quit FissureLens from the tray and open it again."
+/** Why there is no sidecar to talk to. The numbers are `MAX_STARTS` and `RESTART_WINDOW` in `src-tauri/src/sidecar.rs`. */
+const DEAD: Partial<Record<Link, string>> = {
+    gone: "The part that reads the screen stopped four times in a minute and was not started again. Quit FissureLens from the tray and open it again.",
+    silent: "The part that reads the screen does not answer. Quit FissureLens from the tray and open it again.",
+    blocked: "FissureLens could not unpack or start its files. The disk may be full, or an antivirus program blocked them. It needs 300 MB. Quit FissureLens from the tray and open it again.",
+}
 
 /** Why the last reward screen has no prices. */
 const FAILED: Record<ReadReason, string> = {
@@ -169,8 +171,9 @@ export function describeFailureOnGame(reason: ReadReason, hotkey: Hotkey | null)
  * @returns At least one message.
  */
 export function findMessages({ link, status, hotkey }: Health): Message[] {
-    if (link === "gone" || link === "silent") {
-        return [{ text: link === "gone" ? GONE : SILENT, tone: "act" }]
+    const dead = DEAD[link]
+    if (dead) {
+        return [{ text: dead, tone: "act" }]
     }
     if (link === "starting" || !status || !hotkey) {
         return [{ text: status ? "The part that reads the screen stopped. Starting it again..." : "Starting...", tone: "calm" }]
@@ -369,10 +372,10 @@ export function findSteps({ link, status, hotkey }: Health): Step[] {
     if (link === "up" && status && hotkey) {
         return [checkGame(status), checkTrigger(status), checkReading(status, hotkey), checkPrices(status), checkOverlay(status), checkHotkey(hotkey)]
     }
-    const dead = link === "gone" || link === "silent"
+    const dead = DEAD[link]
     const text = dead ? "Not known while the reader is stopped." : "Starting..."
     return ["Warframe", "Reward screen", "Reading", "Prices", "Overlay", "Hotkey"].map((name) =>
-        dead && name === "Reading" ? { name, state: "broken", text: link === "gone" ? GONE : SILENT } : { name, state: "waiting", text },
+        dead && name === "Reading" ? { name, state: "broken", text: dead } : { name, state: "waiting", text },
     )
 }
 
@@ -401,8 +404,9 @@ export function describeDetails(version: string, health: Health): string {
  */
 export function checkSetup({ link, status }: Health): Step[] {
     const game = "Warframe"
-    if (link === "gone" || link === "silent") {
-        return [{ name: game, state: "broken", text: link === "gone" ? GONE : SILENT }]
+    const dead = DEAD[link]
+    if (dead) {
+        return [{ name: game, state: "broken", text: dead }]
     }
     if (link === "starting" || !status) {
         return [{ name: game, state: "waiting", text: "Starting..." }]

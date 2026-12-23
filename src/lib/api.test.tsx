@@ -63,17 +63,28 @@ afterEach(() => {
 })
 
 test("a lost connection comes back", async () => {
-    ANSWERS.has_given_up = false
+    ANSWERS.get_stage = "started"
     await drop()
     await act(async () => sockets[1].onopen?.())
     expect(links).toEqual(["starting", "up", "starting", "up"])
 })
 
-test("a sidecar that was given up stays gone", async () => {
-    ANSWERS.has_given_up = true
+test.each([
+    ["started", "silent"],
+    ["unpacking", "starting"],
+])("a minute without an answer from a sidecar that is %s means %s", async (stage, link) => {
+    ANSWERS.get_stage = stage
+    for (let second = 0; second < 60; second += 1) {
+        await drop()
+    }
+    expect(links.at(-1)).toBe(link)
+})
+
+test.each(["gone", "blocked"] as const)("a sidecar that was given up stays %s", async (ending) => {
+    ANSWERS.get_stage = ending
     await drop()
     await drop()
-    expect(links.at(-1)).toBe("gone")
-    expect(links.filter((link) => link === "gone")).toHaveLength(1)
+    expect(links.at(-1)).toBe(ending)
+    expect(links.filter((link) => link === ending)).toHaveLength(1)
     expect(sockets).toHaveLength(1)
 })

@@ -10,6 +10,10 @@ rust-version = "1.98"
 [build-dependencies]
 tauri-build = { version = "2.8.1", features = [] }
 
+[features]
+# The Python part is inside the exe. Only `tools/build.py` turns this on.
+packed = ["dep:zip"]
+
 [dependencies]
 getrandom = "0.4.4"
 serde = { version = "1.0.230", features = ["derive"] }
@@ -17,4 +21,5 @@ tauri = { version = "2.13.1", features = ["tray-icon"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-global-shortcut = "2.4.1"
 tauri-plugin-single-instance = "2.5.5"
-windows = { version = "0.62.2", features = ["Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.62.2", features = ["Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+zip = { version = "9.10.0", default-features = false, features = ["deflate"], optional = true }

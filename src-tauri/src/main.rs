@@ -3,10 +3,12 @@
 // Without this a release build opens a console window.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(feature = "packed")]
+mod engine;
 mod sidecar;
 
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::path::PathBuf;
+use std::sync::Mutex;
 
 use serde::Serialize;
 use tauri::image::Image;
@@ -17,9 +19,13 @@ use tauri::{
     include_image,
 };
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
-use windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow;
+use windows::Win32::UI::Shell::ShellExecuteW;
+use windows::Win32::UI::WindowsAndMessaging::{
+    IDYES, MB_ICONWARNING, MB_YESNO, MessageBoxW, SW_SHOWNORMAL, SetForegroundWindow,
+};
+use windows::core::w;
 
-use sidecar::Api;
+use sidecar::{Api, Stage};
 
 /// The event that tells the overlay page that the hotkey was pressed.
 const READ_NOW: &str = "read-now";
@@ -51,10 +57,6 @@ struct Hotkey {
 /// The hotkey that the player wants. There is none until the main window has read the settings.
 #[derive(Default)]
 struct WantedHotkey(Mutex<Option<Hotkey>>);
-
-/// Becomes true when the sidecar died too often and was not started again.
-#[derive(Default)]
-struct GivenUp(Arc<AtomicBool>);
 
 /// Tell a window where the sidecar listens and which token it expects.
 #[tauri::command]
@@ -101,10 +103,10 @@ fn set_hotkey(
     Ok(works)
 }
 
-/// Tell a window without a connection whether it is worth waiting for the sidecar.
+/// Tell a window without a connection what the sidecar is doing, and so whether it is worth waiting for.
 #[tauri::command]
-fn has_given_up(given_up: State<'_, GivenUp>) -> bool {
-    given_up.0.load(Ordering::Relaxed)
+fn get_stage(stage: State<'_, Stage>) -> &'static str {
+    *stage.lock().unwrap()
 }
 
 /// Name the event that tells whether a window is open. The main window's buttons and the window itself listen to it.
@@ -211,7 +213,42 @@ fn add_tray(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Find the folder for everything that we keep on this PC. `api/store/db.py` uses the same one.
+fn data_dir() -> std::io::Result<PathBuf> {
+    std::env::var_os("LOCALAPPDATA")
+        .map(|local| PathBuf::from(local).join("FissureLens"))
+        .ok_or_else(|| std::io::Error::other("LOCALAPPDATA is not set"))
+}
+
+/// Offer Microsoft's download of WebView2, which draws our windows. Windows 11 has it, and some older Windows 10 PCs do not.
+fn offer_webview() {
+    // SAFETY: the texts are constants, and there is no window yet that could own these.
+    unsafe {
+        let answer = MessageBoxW(
+            None,
+            w!(
+                "FissureLens needs Microsoft Edge WebView2, and this PC does not have it.\n\nOpen Microsoft's download page? Install it, then start FissureLens again."
+            ),
+            w!("FissureLens"),
+            MB_YESNO | MB_ICONWARNING,
+        );
+        if answer == IDYES {
+            ShellExecuteW(
+                None,
+                w!("open"),
+                w!("https://developer.microsoft.com/microsoft-edge/webview2/#download"),
+                None,
+                None,
+                SW_SHOWNORMAL,
+            );
+        }
+    }
+}
+
 fn main() {
+    if tauri::webview_version().is_err() {
+        return offer_webview();
+    }
     tauri::Builder::default()
         // This one has to come first. A second launch only brings up the first one's window.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -223,15 +260,16 @@ fn main() {
         .setup(|app| {
             let api = Api::new()?;
             app.manage(api.clone());
-            let given_up = GivenUp::default();
-            sidecar::keep_running(api, given_up.0.clone());
-            app.manage(given_up);
+            app.manage(sidecar::keep_running(api));
 
             add_tray(app.handle())?;
 
             // These come last, and `create` is off in `tauri.conf.json`. Tauri would make them before all of this, and their pages ask only once.
+            let web = data_dir()?.join("web");
             for config in &app.config().app.windows {
-                let window = WebviewWindowBuilder::from_config(app.handle(), config)?.build()?;
+                let window = WebviewWindowBuilder::from_config(app.handle(), config)?
+                    .data_directory(web.clone())
+                    .build()?;
                 if config.label == OVERLAY {
                     window.set_ignore_cursor_events(true)?;
                 }
@@ -261,7 +299,7 @@ fn main() {
             get_api,
             get_hotkey,
             set_hotkey,
-            has_given_up,
+            get_stage,
             open_window,
             toggle_window,
             set_alert
