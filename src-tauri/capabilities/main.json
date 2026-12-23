@@ -2,6 +2,6 @@
     "$schema": "../gen/schemas/desktop-schema.json",
     "identifier": "main",
     "description": "Our windows have their own title bar, and some follow the height of their content.",
-    "windows": ["main", "editor", "history", "setup", "settings"],
+    "windows": ["main", "editor", "history", "setup", "settings", "news"],
     "permissions": ["core:default", "core:window:allow-start-dragging", "core:window:allow-minimize", "core:window:allow-close", "core:window:allow-set-size", "core:window:allow-set-position"]
 }

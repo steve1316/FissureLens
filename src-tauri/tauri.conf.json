@@ -90,6 +90,22 @@
                 "shadow": false
             },
             {
+                "label": "news",
+                "create": false,
+                "title": "FissureLens - What's new",
+                "url": "/news",
+                "width": 500,
+                "height": 400,
+                "preventOverflow": true,
+                "visible": false,
+                "focus": false,
+                "resizable": false,
+                "maximizable": false,
+                "backgroundColor": "#17191d",
+                "decorations": false,
+                "shadow": false
+            },
+            {
                 "label": "overlay",
                 "create": false,
                 "title": "FissureLens overlay",
@@ -108,6 +124,13 @@
         "security": {
             "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' http://127.0.0.1:*; connect-src ipc: http://ipc.localhost http://127.0.0.1:* ws://127.0.0.1:*",
             "devCsp": null
+        }
+    },
+    "plugins": {
+        "updater": {
+            "endpoints": ["https://github.com/steve1316/FissureLens/releases/latest/download/latest.json"],
+            "pubkey": "",
+            "requireSignedVersion": true
         }
     },
     "bundle": {

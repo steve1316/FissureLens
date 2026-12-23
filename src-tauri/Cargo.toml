@@ -17,10 +17,14 @@ packed = ["dep:zip"]
 [dependencies]
 getrandom = "0.4.4"
 serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1"
 tauri = { version = "2.13.1", features = ["tray-icon"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-global-shortcut = "2.4.1"
 tauri-plugin-single-instance = "2.5.5"
-windows = { version = "0.62.2", features = ["Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+# Pinned to 2.14, because `configure_client` hands out a type that may change with any minor version.
+tauri-plugin-updater = { version = "~2.14", default-features = false, features = ["rustls-tls", "system-proxy"] }
+tokio = { version = "1", default-features = false, features = ["rt"] }
+windows = { version = "0.62.2", features = ["Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 windows-registry = "0.6"
 zip = { version = "9.10.0", default-features = false, features = ["deflate"], optional = true }

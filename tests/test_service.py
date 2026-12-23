@@ -116,6 +116,17 @@ def test_new_read_cancels_old(service: Service, events: Queue[dict], monkeypatch
     assert events.get(timeout=LIMIT_S)["type"] == "status"
 
 
+def test_a_new_window_hears_about_an_open_screen(service: Service) -> None:
+    """A window that connects before the rewards are read knows that a screen is open, so no update starts then.
+
+    Args:
+        service: The service.
+    """
+    assert [event["type"] for event in service.snapshot()] == ["settings", "status"]
+    service._on_signal(STREAM, Signal.GOT)
+    assert [event["type"] for event in service.snapshot()] == ["settings", "status", "screen_opened"]
+
+
 def test_silent_stream_uses_log(service: Service, events: Queue[dict]) -> None:
     """The log file takes over when the stream misses a line, and is ignored when it only repeats one.
 

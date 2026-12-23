@@ -7,6 +7,7 @@
 mod engine;
 mod sidecar;
 mod startup;
+mod update;
 
 use std::path::PathBuf;
 use std::process::Command;
@@ -28,7 +29,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     IDYES, MB_ICONWARNING, MB_YESNO, MessageBoxW, SW_SHOWMINNOACTIVE, SW_SHOWNORMAL,
     SetForegroundWindow, ShowWindow,
 };
-use windows::core::w;
+use windows::core::{PCWSTR, w};
 
 use sidecar::{Api, Stage};
 
@@ -45,9 +46,10 @@ const EDITOR: &str = "editor";
 const HISTORY: &str = "history";
 const SETUP: &str = "setup";
 const SETTINGS: &str = "settings";
+const NEWS: &str = "news";
 const OVERLAY: &str = "overlay";
 /// The windows that the main window's buttons open and close.
-const TOGGLED: [&str; 4] = [EDITOR, HISTORY, SETUP, SETTINGS];
+const TOGGLED: [&str; 5] = [EDITOR, HISTORY, SETUP, SETTINGS, NEWS];
 /// The name of the tray icon, and what it says while all is well.
 const TRAY: &str = "tray";
 const TOOLTIP: &str = "FissureLens";
@@ -159,7 +161,7 @@ fn open_window(app: AppHandle, label: &str) -> tauri::Result<()> {
 #[tauri::command]
 fn toggle_window(app: AppHandle, label: &str) -> tauri::Result<()> {
     match find_toggled(&app, label) {
-        Some(window) if window.is_visible()? && !window.is_minimized()? => window.close(),
+        Some(window) if is_shown(&window) => window.close(),
         _ => open_window(app, label),
     }
 }
@@ -248,6 +250,11 @@ fn mark_button_soon(app: &AppHandle) {
         std::thread::sleep(BUTTON_TIME);
         mark_button(&app);
     });
+}
+
+/// Whether the player can see a window, at least behind others.
+fn is_shown(window: &WebviewWindow) -> bool {
+    window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false)
 }
 
 /// Hide a window. Tauri may not have noticed that it is minimized, and would then break it for good.
@@ -339,32 +346,40 @@ fn data_dir() -> std::io::Result<PathBuf> {
         .ok_or_else(|| std::io::Error::other("LOCALAPPDATA is not set"))
 }
 
+/// Open our page on GitHub in the browser.
+#[tauri::command]
+fn open_page() {
+    open_url(w!("https://github.com/steve1316/FissureLens"));
+}
+
+/// Open an address in the browser.
+fn open_url(url: PCWSTR) {
+    // SAFETY: the address is a constant, and no window has to own this.
+    unsafe { ShellExecuteW(None, w!("open"), url, None, None, SW_SHOWNORMAL) };
+}
+
 /// Offer Microsoft's download of WebView2, which draws our windows. Windows 11 has it, and some older Windows 10 PCs do not.
 fn offer_webview() {
     // SAFETY: the texts are constants, and there is no window yet that could own these.
-    unsafe {
-        let answer = MessageBoxW(
+    let answer = unsafe {
+        MessageBoxW(
             None,
             w!(
                 "FissureLens needs Microsoft Edge WebView2, and this PC does not have it.\n\nOpen Microsoft's download page? Install it, then start FissureLens again."
             ),
             w!("FissureLens"),
             MB_YESNO | MB_ICONWARNING,
-        );
-        if answer == IDYES {
-            ShellExecuteW(
-                None,
-                w!("open"),
-                w!("https://developer.microsoft.com/microsoft-edge/webview2/#download"),
-                None,
-                None,
-                SW_SHOWNORMAL,
-            );
-        }
+        )
+    };
+    if answer == IDYES {
+        open_url(w!(
+            "https://developer.microsoft.com/microsoft-edge/webview2/#download"
+        ));
     }
 }
 
 fn main() {
+    update::wait_for_old();
     if tauri::webview_version().is_err() {
         return offer_webview();
     }
@@ -375,8 +390,10 @@ fn main() {
         }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(WantedHotkey::default())
         .manage(MainWindow::default())
+        .manage(update::Updates::default())
         .setup(|app| {
             let api = Api::new()?;
             app.manage(api.clone());
@@ -436,9 +453,15 @@ fn main() {
             show_first,
             set_minimize_to,
             open_data_folder,
+            open_page,
             set_alert,
             startup::get_startup,
-            startup::set_startup
+            startup::set_startup,
+            update::check_update,
+            update::download_update,
+            update::hold_updates,
+            update::install_update,
+            update::clean_update
         ])
         .run(tauri::generate_context!())
         .expect("the app could not start");

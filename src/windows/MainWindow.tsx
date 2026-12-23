@@ -1,9 +1,12 @@
 import { invoke } from "@tauri-apps/api/core"
-import { type ReactNode, useEffect, useRef, useState } from "react"
+import { listen } from "@tauri-apps/api/event"
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react"
 import { setHotkey, useHealth, useVersion } from "../lib/api"
-import { describeLastRead, describePrices, findAlert, findMessages } from "../lib/health"
+import { addNews, describeLastRead, describePrices, findAlert, findMessages } from "../lib/health"
 import { formatPlatinum } from "../lib/format"
 import type { ApiEvent, StatusEvent } from "../lib/types"
+import { canUpdate, describeUpdate, useUpdate } from "../lib/update"
+import { START_UPDATE, openNews, sendNews } from "../news/events"
 import { openSetup } from "../setup/events"
 import { Checks } from "./Checks"
 import { Frame, MINIMIZE_KEY } from "./Frame"
@@ -64,15 +67,20 @@ function describeRun(run: StatusEvent["run"]): string {
 /**
  * The small window: the prices, the last read, the running game's rewards and one sentence that says how things are. The Checks button opens the
  * details below it and closes them again, and the other two buttons do the same with their windows. It is there for as long as the app runs, so it
- * also keeps the tray icon up to date, turns the hotkey on and opens the setup on the first start.
+ * also keeps the tray icon up to date, turns the hotkey on, opens the setup on the first start and looks for updates.
  */
 export function MainWindow() {
     const version = useVersion()
     const health = useHealth(onEvent)
     const [checking, setChecking] = useState(false)
     const started = useRef(false)
+    const [rewardsOpen, setRewardsOpen] = useState(false)
+    const [seen, setSeen] = useState<string | null>(null)
+    const update = useUpdate(rewardsOpen, seen)
     const status = health.link === "up" ? health.status : null
-    const messages = findMessages(health)
+    const line = describeUpdate(update)
+    const news = { versions: update.notes, canUpdate: canUpdate(update.state) }
+    const messages = addNews(findMessages(health), line)
     const { tone } = messages[0]
     const alert = findAlert(messages)
 
@@ -82,6 +90,9 @@ export function MainWindow() {
      * @param event Any event from the sidecar.
      */
     function onEvent(event: ApiEvent): void {
+        if (event.type === "screen_opened" || event.type === "screen_closed") {
+            setRewardsOpen(event.type === "screen_opened")
+        }
         if (event.type !== "settings") {
             return
         }
@@ -91,6 +102,7 @@ export function MainWindow() {
             return
         }
         started.current = true
+        setSeen(event.seen_version)
         void setHotkey(event.hotkey)
         if (!event.setup_done) {
             void openSetup("all")
@@ -100,6 +112,25 @@ export function MainWindow() {
     useEffect(() => {
         void invoke("set_alert", { alert })
     }, [alert])
+
+    useEffect(() => {
+        // Without the sidecar nobody would say that the screen was closed.
+        if (health.link !== "up") {
+            setRewardsOpen(false)
+        }
+    }, [health.link])
+
+    useEffect(() => {
+        // The window can be open while the update moves on, and its button has to go then.
+        void sendNews({ versions: update.notes, canUpdate: canUpdate(update.state) })
+    }, [update.state, update.notes])
+
+    const startUpdate = useEffectEvent(() => update.start())
+
+    useEffect(() => {
+        const listening = listen(START_UPDATE, () => startUpdate())
+        return () => void listening.then((stop) => stop())
+    }, [])
 
     return (
         <Frame title="FissureLens" version={version} fit stretch tools={<SettingsButton />}>
@@ -128,10 +159,18 @@ export function MainWindow() {
             </div>
             <div className={`say ${tone}`}>
                 <div role="status">
-                    {messages.map(({ text }) => (
-                        <p key={text}>{text}</p>
+                    {messages.map(({ text, tone }) => (
+                        <p key={text} className={tone}>
+                            {text}
+                        </p>
                     ))}
                 </div>
+                {line ? <button onClick={() => void openNews(news)}>What's new</button> : null}
+                {news.canUpdate ? (
+                    <button className="main" onClick={update.start}>
+                        Update
+                    </button>
+                ) : null}
                 <button aria-expanded={checking} onClick={() => setChecking(!checking)}>
                     Checks
                     <svg viewBox="0 0 10 6" width="9" height="6" aria-hidden="true">

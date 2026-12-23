@@ -24,8 +24,8 @@ export interface Health {
 export interface Message {
     /** What it says. */
     text: string
-    /** `act` when the player has to do something, `calm` when it fixes itself, `fine` when all is well. */
-    tone: "act" | "calm" | "fine"
+    /** `act` when the player has to do something, `calm` when it fixes itself, `news` for an update, `fine` when all is well. */
+    tone: "act" | "calm" | "news" | "fine"
 }
 
 /** One of the steps between a reward screen and its prices. */
@@ -204,6 +204,17 @@ export function findMessages({ link, status, hotkey }: Health): Message[] {
         return [{ text: `Updating prices, ${prices.left} to go.`, tone: "fine" }]
     }
     return [{ text: `Ready. Prices show by themselves when rewards appear. If they do not, press ${sayKey(hotkey.key)}.`, tone: "fine" }]
+}
+
+/**
+ * Add the line about an update. An update may be what helps, so it stays below the lines that the player has to act on. It stands in for all others.
+ *
+ * @param messages What `findMessages` found.
+ * @param news The line, if there is one.
+ * @returns What the small window says.
+ */
+export function addNews(messages: Message[], news: Message | null): Message[] {
+    return news ? [...messages.filter(({ tone }) => tone === "act"), news] : messages
 }
 
 /**
