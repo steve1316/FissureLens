@@ -17,6 +17,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest==9.2.0", "ruff==0.17.7"]
+release = ["pyinstaller==6.22.3"]
 
 [tool.ruff]
 line-length = 200

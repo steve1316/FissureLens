@@ -1,6 +1,6 @@
 """The app's SQLite file and where it lives.
 
-Player data goes to `%LOCALAPPDATA%/FissureLens`, because the app installs to Program Files and cannot write there.
+Player data goes to `%LOCALAPPDATA%/FissureLens`, because the app is one exe that may lie in a folder where it cannot write.
 """
 
 import os
