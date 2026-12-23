@@ -249,10 +249,12 @@ class Service:
         """Get the events that bring a new window up to date.
 
         Returns:
-            The settings, the status, then what is on screen, if anything. The settings come first, so the prices are drawn right at once.
+            The settings, the status, whether a screen is open, then what is on it, if anything.
+            The settings come first, so the prices are drawn right at once.
         """
         with self._lock:
-            return [self._describe_settings(), self._status()] + ([self._shown] if self._shown else [])
+            opened = [{"type": "screen_opened", "screen": self._number}] if self._screen.is_open else []
+            return [self._describe_settings(), self._status()] + opened + ([self._shown] if self._shown else [])
 
     def _tell_history(self) -> None:
         """Tell the windows that the history has changed. The recorder calls it on its own thread."""
