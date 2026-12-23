@@ -75,3 +75,13 @@ export function countOf(count: number, unit: string): string {
 export function isAssumed(screen: RewardScreen): boolean {
     return screen.pick_source === "assumed_best" || screen.pick_source === "assumed_left"
 }
+
+/**
+ * Write a day out.
+ *
+ * @param date The day, such as `2027-01-12`.
+ * @returns Such as `January 12, 2027`, in the PC's own language.
+ */
+export function formatDate(date: string): string {
+    return new Date(`${date}T00:00`).toLocaleDateString([], { dateStyle: "long" })
+}
