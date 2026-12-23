@@ -90,6 +90,22 @@
                 "shadow": false
             },
             {
+                "label": "news",
+                "create": false,
+                "title": "FissureLens - What's new",
+                "url": "/news",
+                "width": 500,
+                "height": 400,
+                "preventOverflow": true,
+                "visible": false,
+                "focus": false,
+                "resizable": false,
+                "maximizable": false,
+                "backgroundColor": "#17191d",
+                "decorations": false,
+                "shadow": false
+            },
+            {
                 "label": "overlay",
                 "create": false,
                 "title": "FissureLens overlay",

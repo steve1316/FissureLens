@@ -46,9 +46,10 @@ const EDITOR: &str = "editor";
 const HISTORY: &str = "history";
 const SETUP: &str = "setup";
 const SETTINGS: &str = "settings";
+const NEWS: &str = "news";
 const OVERLAY: &str = "overlay";
 /// The windows that the main window's buttons open and close.
-const TOGGLED: [&str; 4] = [EDITOR, HISTORY, SETUP, SETTINGS];
+const TOGGLED: [&str; 5] = [EDITOR, HISTORY, SETUP, SETTINGS, NEWS];
 /// The name of the tray icon, and what it says while all is well.
 const TRAY: &str = "tray";
 const TOOLTIP: &str = "FissureLens";
@@ -345,6 +346,12 @@ fn data_dir() -> std::io::Result<PathBuf> {
         .ok_or_else(|| std::io::Error::other("LOCALAPPDATA is not set"))
 }
 
+/// Open our page on GitHub in the browser.
+#[tauri::command]
+fn open_page() {
+    open_url(w!("https://github.com/steve1316/FissureLens"));
+}
+
 /// Open an address in the browser.
 fn open_url(url: PCWSTR) {
     // SAFETY: the address is a constant, and no window has to own this.
@@ -446,6 +453,7 @@ fn main() {
             show_first,
             set_minimize_to,
             open_data_folder,
+            open_page,
             set_alert,
             startup::get_startup,
             startup::set_startup,

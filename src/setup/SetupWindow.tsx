@@ -161,7 +161,7 @@ export function SetupWindow() {
                     </>
                 ) : null}
             </div>
-            <footer className="setup-bar">
+            <footer className="dialog-bar setup-bar">
                 {whole && !last ? (
                     <button className="plain" onClick={close}>
                         Skip setup
