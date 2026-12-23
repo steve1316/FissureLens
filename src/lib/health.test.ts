@@ -82,6 +82,14 @@ test("a lost sidecar is told apart from one that starts", () => {
     expect(findSteps({ link: "silent", status: STATUS, hotkey: HOTKEY }).filter(({ state }) => state === "broken")).toHaveLength(1)
 })
 
+test("a sidecar that could not start gets the same reason in every window", () => {
+    const health: Health = { link: "blocked", status: null, hotkey: HOTKEY }
+    const [message] = findMessages(health)
+    expect(message).toMatchObject({ tone: "act", text: expect.stringContaining("could not unpack or start its files") })
+    expect(findSteps(health).filter(({ state }) => state === "broken")).toEqual([{ name: "Reading", state: "broken", text: message.text }])
+    expect(checkSetup(health)).toEqual([{ name: "Warframe", state: "broken", text: message.text }])
+})
+
 test("the game's row never guesses the window mode", () => {
     expect(step("Warframe").text).toMatch(/^1920 x 1080, Borderless, HUD scale 90%\./)
     expect(step("Warframe", { window_mode: null }).text).toContain("window mode unknown")
