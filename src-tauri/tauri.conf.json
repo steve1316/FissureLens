@@ -110,6 +110,13 @@
             "devCsp": null
         }
     },
+    "plugins": {
+        "updater": {
+            "endpoints": ["https://github.com/steve1316/FissureLens/releases/latest/download/latest.json"],
+            "pubkey": "",
+            "requireSignedVersion": true
+        }
+    },
     "bundle": {
         "active": false,
         "icon": ["../assets/icon/icon.ico"]
