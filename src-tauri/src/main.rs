@@ -6,6 +6,7 @@
 #[cfg(feature = "packed")]
 mod engine;
 mod sidecar;
+mod startup;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -23,7 +24,8 @@ use tauri::{
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::{
-    IDYES, MB_ICONWARNING, MB_YESNO, MessageBoxW, SW_SHOWNORMAL, SetForegroundWindow,
+    IDYES, MB_ICONWARNING, MB_YESNO, MessageBoxW, SW_SHOWMINNOACTIVE, SW_SHOWNORMAL,
+    SetForegroundWindow, ShowWindow,
 };
 use windows::core::w;
 
@@ -74,6 +76,8 @@ struct MainWindow {
     to_tray: AtomicBool,
     /// Whether its taskbar button has the amber dot.
     alert: AtomicBool,
+    /// Whether it is on the taskbar while Tauri still thinks that it is hidden.
+    unnoticed: AtomicBool,
 }
 
 /// Tell a window where the sidecar listens and which token it expects.
@@ -162,7 +166,11 @@ fn toggle_window(app: AppHandle, label: &str) -> tauri::Result<()> {
 #[tauri::command]
 fn show_first(app: AppHandle, main: State<'_, MainWindow>, tray: bool) {
     main.to_tray.store(tray, SeqCst);
-    if let Some(window) = app.get_webview_window(MAIN) {
+    if std::env::args().any(|arg| arg == startup::MINIMIZED) {
+        if !tray {
+            show_minimized(&app);
+        }
+    } else if let Some(window) = app.get_webview_window(MAIN) {
         // Showing it also brings it to the front.
         let _ = window.show();
         mark_button_soon(&app);
@@ -196,6 +204,23 @@ fn set_alert(
             tray.set_icon(app.default_window_icon().cloned())?;
             tray.set_tooltip(Some(TOOLTIP))
         }
+    }
+}
+
+/// Put the main window on the taskbar without opening it.
+fn show_minimized(app: &AppHandle) {
+    let Some(window) = app.get_webview_window(MAIN) else {
+        return;
+    };
+    // The player may have opened it from the tray in the meantime.
+    if window.is_visible().unwrap_or(true) {
+        return;
+    }
+    if let Ok(hwnd) = window.hwnd() {
+        // Tauri can only do this by making the window active first, which would take the keyboard from another program.
+        let _ = unsafe { ShowWindow(hwnd, SW_SHOWMINNOACTIVE) };
+        app.state::<MainWindow>().unnoticed.store(true, SeqCst);
+        mark_button_soon(app);
     }
 }
 
@@ -349,6 +374,8 @@ fn main() {
             app.manage(sidecar::keep_running(api));
 
             add_tray(app.handle())?;
+            #[cfg(feature = "packed")]
+            startup::refresh();
 
             // These come last, and `create` is off in `tauri.conf.json`. Tauri would make them before all of this, and their pages ask only once.
             let web = data_dir()?.join("web");
@@ -378,6 +405,9 @@ fn main() {
             WindowEvent::Resized(_) if window.label() == MAIN => {
                 let main = window.state::<MainWindow>();
                 if !window.is_minimized().unwrap_or(false) {
+                    if main.unnoticed.swap(false, SeqCst) {
+                        let _ = window.show();
+                    }
                     return;
                 }
                 close_toggled(window.app_handle());
@@ -396,7 +426,9 @@ fn main() {
             toggle_window,
             show_first,
             set_minimize_to,
-            set_alert
+            set_alert,
+            startup::get_startup,
+            startup::set_startup
         ])
         .run(tauri::generate_context!())
         .expect("the app could not start");

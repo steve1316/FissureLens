@@ -10,7 +10,7 @@
         "build": "tsc && vite build",
         "release": ".venv\\Scripts\\python -m tools.build",
         "typecheck": "tsc",
-        "test": "vitest run --dir src && .venv\\Scripts\\python -m pytest -q",
+        "test": "vitest run --dir src && .venv\\Scripts\\python -m pytest -q && cargo test --manifest-path src-tauri/Cargo.toml",
         "format": "prettier --write . && .venv\\Scripts\\ruff format . && cargo fmt --manifest-path src-tauri/Cargo.toml"
     },
     "dependencies": {
