@@ -2,6 +2,7 @@ import { save } from "@tauri-apps/plugin-dialog"
 import { useEffect, useRef, useState } from "react"
 import { deleteRun, getHistory, getScreens, postExport, postPick, useEvents } from "../lib/api"
 import type { HistoryOverview, RewardScreen, RunSummary } from "../lib/types"
+import { useQuitting } from "../lib/useQuitting"
 
 /** How long a deleted run can be brought back. */
 const UNDO_MS = 10_000
@@ -61,6 +62,8 @@ export function useHistory(): History {
             void load()
         }
     })
+    // Nobody can undo it any more.
+    useQuitting(() => void finishDelete())
 
     useEffect(() => {
         if (link !== "up") {

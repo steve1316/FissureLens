@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { type AppSettings, postSettings } from "../lib/api"
 import type { SettingsEvent } from "../lib/types"
+import { useQuitting } from "../lib/useQuitting"
 import { defaultLook, openDocument } from "../overlay/look"
 
 /** How long the player has to pause before a change is saved. */
@@ -52,21 +53,31 @@ export function useSettings(connected: boolean): SettingsStore {
     // One save at a time, so that an older one can never arrive last.
     const lastSave = useRef(Promise.resolve())
 
-    useEffect(() => {
-        if (!settings || saved || !connected) {
+    /** Save the settings after every save that is already on its way. */
+    function save(): void {
+        if (!settings || saved) {
             return
         }
-        const save = async () => {
+        lastSave.current = lastSave.current.then(async () => {
             if (await postSettings(settings)) {
                 setFailures(0)
                 setState((state) => (state.settings === settings ? { ...state, saved: true } : state))
             } else {
                 setFailures((count) => count + 1)
             }
+        })
+    }
+
+    useEffect(() => {
+        if (!settings || saved || !connected) {
+            return
         }
-        const timer = window.setTimeout(() => (lastSave.current = lastSave.current.then(save)), failures ? RETRY_MS : SAVE_MS)
+        const timer = window.setTimeout(save, failures ? RETRY_MS : SAVE_MS)
         return () => window.clearTimeout(timer)
     }, [settings, saved, connected, failures])
+
+    // There is no time left to wait for the player's next change.
+    useQuitting(save)
 
     return {
         settings,

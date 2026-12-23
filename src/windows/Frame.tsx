@@ -155,7 +155,7 @@ function Edge({ setWidth, keepWidth }: Pick<Sizer, "setWidth" | "keepWidth">) {
 }
 
 /**
- * A window with our own thin title bar. It moves by the bar, and closing it only hides it, so that nothing in it is lost.
+ * A window with our own thin title bar. It moves by the bar. Closing the main window ends the app. The others only hide, so nothing in them is lost.
  *
  * @param props The title and the content.
  */

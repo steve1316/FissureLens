@@ -9,13 +9,15 @@ mod sidecar;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::time::Duration;
 
 use serde::Serialize;
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, TrayIconBuilder, TrayIconEvent};
 use tauri::{
-    AppHandle, Emitter, Manager, State, WebviewWindow, WebviewWindowBuilder, WindowEvent,
+    AppHandle, Emitter, Manager, State, WebviewWindow, WebviewWindowBuilder, Window, WindowEvent,
     include_image,
 };
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
@@ -31,6 +33,9 @@ use sidecar::{Api, Stage};
 const READ_NOW: &str = "read-now";
 /// The event that tells every window which hotkey there is now.
 const HOTKEY_CHANGED: &str = "hotkey-changed";
+/// The event that tells every window to save what is not saved yet, and how long they have for it.
+const QUITTING: &str = "quitting";
+const QUIT_TIME: Duration = Duration::from_millis(500);
 /// The names of the windows in `tauri.conf.json`.
 const MAIN: &str = "main";
 const EDITOR: &str = "editor";
@@ -158,6 +163,32 @@ fn set_alert(app: AppHandle, alert: Option<String>) -> tauri::Result<()> {
     }
 }
 
+/// Hide a window. Tauri may not have noticed that it is minimized, and would then break it for good.
+fn hide(window: &Window) {
+    if window.is_minimized().unwrap_or(false) {
+        let _ = window.minimize();
+    }
+    let _ = window.hide();
+}
+
+/// End the app. The windows go at once, and their pages get a moment to save what the player did last.
+fn quit(app: &AppHandle) {
+    static QUITS: AtomicBool = AtomicBool::new(false);
+    if QUITS.swap(true, SeqCst) {
+        return;
+    }
+    close_toggled(app);
+    for window in app.webview_windows().into_values() {
+        hide(&window.as_ref().window());
+    }
+    let _ = app.emit(QUITTING, ());
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(QUIT_TIME);
+        app.exit(0);
+    });
+}
+
 /// Bring a window to the front, even from the tray. Tauri's own `set_focus` fakes an Alt key press when Windows says no, and the game would get it.
 fn bring_up(window: &WebviewWindow) {
     let _ = window.show();
@@ -187,17 +218,17 @@ fn show_main(app: &AppHandle) {
 /// Add the tray icon. A click opens the main window, and the menu can also quit.
 fn add_tray(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Open", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+    let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     let mut tray = TrayIconBuilder::with_id(TRAY)
         .tooltip(TOOLTIP)
-        .menu(&Menu::with_items(app, &[&open, &quit])?)
+        .menu(&Menu::with_items(app, &[&open, &quit_item])?)
         .show_menu_on_left_click(false);
     if let Some(icon) = app.default_window_icon() {
         tray = tray.icon(icon.clone());
     }
     tray.on_menu_event(|app, event| match event.id().as_ref() {
         "open" => show_main(app),
-        "quit" => app.exit(0),
+        "quit" => quit(app),
         _ => {}
     })
     .on_tray_icon_event(|tray, event| {
@@ -277,13 +308,14 @@ fn main() {
             Ok(())
         })
         .on_window_event(|window, event| match event {
-            // Closing a window only hides it. The app stays in the tray, and the editor keeps its undo steps.
+            // Closing the main window ends the app. The others only hide, so the editor keeps its undo steps.
             WindowEvent::CloseRequested { api, .. } => {
                 api.prevent_close();
-                let _ = window.hide();
                 if window.label() == MAIN {
-                    close_toggled(window.app_handle());
-                } else if TOGGLED.contains(&window.label()) {
+                    return quit(window.app_handle());
+                }
+                hide(window);
+                if TOGGLED.contains(&window.label()) {
                     let _ = window.emit(&shown_event(window.label()), false);
                 }
             }
