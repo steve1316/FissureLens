@@ -1,0 +1,107 @@
+# Builds a release and leaves it as a draft. Nothing reaches players before somebody publishes that draft.
+name: Release
+run-name: Release ${{ inputs.version }}
+
+on:
+    workflow_dispatch:
+        inputs:
+            version:
+                description: The version, such as 1.1.0. The files and the changelog have to say it already.
+                required: true
+
+# Nothing by default. Each job asks for what it needs.
+permissions: {}
+
+concurrency:
+    group: release
+
+env:
+    # The commands read it from here. It is never pasted into one.
+    VERSION: ${{ inputs.version }}
+    PYTHONUTF8: "1"
+
+jobs:
+    # This job runs the code of many packages, so it gets no key and may not write anything.
+    build:
+        if: github.ref == 'refs/heads/main'
+        runs-on: windows-2025
+        timeout-minutes: 60
+        permissions:
+            contents: read
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  # With all tags, because the version has to be newer than each of them.
+                  fetch-depth: 0
+                  persist-credentials: false
+            - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+              with:
+                  python-version: "3.12"
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              with:
+                  node-version: "22"
+            - name: Check the version
+              run: python -m tools.release check $env:VERSION
+            - name: Install the packages
+              run: |
+                  python -m venv .venv
+                  .venv\Scripts\python -m pip install --quiet -e ".[dev,release]"
+                  if ($LASTEXITCODE) { exit $LASTEXITCODE }
+                  yarn install --frozen-lockfile
+            - name: Check the types
+              run: yarn typecheck
+            - name: Test
+              run: yarn test
+            - name: Build
+              run: yarn release
+            - name: Show why the build failed
+              if: failure()
+              run: Get-ChildItem release\work\*.log -ErrorAction Ignore | ForEach-Object { "== $($_.Name)"; Get-Content $_ -Tail 60 }
+            - name: Try the exe
+              run: python -m tools.release try $env:VERSION release\FissureLens.exe
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: exe
+                  path: release/FissureLens.exe
+                  if-no-files-found: error
+                  retention-days: 7
+
+    draft:
+        needs: build
+        # It holds the signing key, and only `main` may use it. A workflow on another branch cannot read the key.
+        environment: release
+        runs-on: windows-2025
+        timeout-minutes: 15
+        permissions:
+            contents: write
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+              with:
+                  python-version: "3.12"
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              with:
+                  node-version: "22"
+            - name: Install the signing tool
+              # No package may run a script of its own here.
+              run: yarn install --frozen-lockfile --ignore-scripts
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+              with:
+                  name: exe
+                  path: release
+            - name: Sign the exe
+              env:
+                  TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+                  TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+              run: node_modules\.bin\tauri signer sign --app-version $env:VERSION release\FissureLens.exe
+            - name: Write the text and the update file
+              run: python -m tools.release describe $env:VERSION release\FissureLens.exe.sig
+            - name: Make the draft
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  gh release view "v$env:VERSION" *> $null
+                  if (-not $LASTEXITCODE) { Write-Output "This version has a draft or a release already. Delete the draft first."; exit 1 }
+                  gh release create "v$env:VERSION" release\FissureLens.exe release\latest.json --draft --target $env:GITHUB_SHA --title "FissureLens $env:VERSION" --notes-file release\notes.md
