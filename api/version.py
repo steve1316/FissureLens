@@ -1,6 +1,6 @@
 """The app's version and the User-Agent that every request sends.
 
-`pyproject.toml`, `package.json` and `src-tauri/Cargo.toml` repeat the version number, so change all four together.
+Other files repeat the version number, so change it with `python -m tools.release set X.Y.Z`.
 """
 
 VERSION = "1.0.0"
