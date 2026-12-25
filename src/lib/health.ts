@@ -203,7 +203,7 @@ export function findMessages({ link, status, hotkey }: Health): Message[] {
     if (prices.left) {
         return [{ text: `Updating prices, ${prices.left} to go.`, tone: "fine" }]
     }
-    return [{ text: `Ready. Prices show by themselves when rewards appear. If they do not, press ${sayKey(hotkey.key)}.`, tone: "fine" }]
+    return [{ text: "Ready.", tone: "fine" }]
 }
 
 /**
