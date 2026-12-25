@@ -21,9 +21,14 @@ env:
     PYTHONUTF8: "1"
 
 jobs:
-    # This job runs the code of many packages, so it gets no key and may not write anything.
-    build:
+    # This job runs twice at the same time, once to test and once to build, because each compiles for minutes. When one fails, the other stops.
+    # It runs the code of many packages, so it gets no key and may not write anything.
+    prepare:
         if: github.ref == 'refs/heads/main'
+        name: ${{ matrix.part }}
+        strategy:
+            matrix:
+                part: [test, build]
         runs-on: windows-2025
         timeout-minutes: 60
         permissions:
@@ -49,17 +54,22 @@ jobs:
                   if ($LASTEXITCODE) { exit $LASTEXITCODE }
                   yarn install --frozen-lockfile
             - name: Check the types
+              if: matrix.part == 'test'
               run: yarn typecheck
             - name: Test
+              if: matrix.part == 'test'
               run: yarn test
             - name: Build
+              if: matrix.part == 'build'
               run: yarn release
             - name: Show why the build failed
-              if: failure()
+              if: failure() && matrix.part == 'build'
               run: Get-ChildItem release\work\*.log -ErrorAction Ignore | ForEach-Object { "== $($_.Name)"; Get-Content $_ -Tail 60 }
             - name: Try the exe
+              if: matrix.part == 'build'
               run: python -m tools.release try $env:VERSION release\FissureLens.exe
             - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              if: matrix.part == 'build'
               with:
                   name: exe
                   path: release/FissureLens.exe
@@ -67,7 +77,8 @@ jobs:
                   retention-days: 7
 
     draft:
-        needs: build
+        # It waits for both halves.
+        needs: prepare
         # It holds the signing key, and only `main` may use it. A workflow on another branch cannot read the key.
         environment: release
         runs-on: windows-2025
