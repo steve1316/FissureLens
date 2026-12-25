@@ -39,7 +39,7 @@ test.each<[Note, Partial<Card>, string[]]>([
     ["unsure", { name: null, platinum: null, ducats: null, volume: null }, ["unsure"]],
     ["not_tradable", { platinum: null, ducats: 0, volume: null }, ["not tradable"]],
     ["no_price", { platinum: null, volume: null }, ["no price", "45 ducats"]],
-    ["asking", {}, ["12.3", "p", "45 ducats", "asking"]],
+    ["asking", {}, ["12.3", "p", "45 ducats", "asking price"]],
     ["few_sales", {}, ["12.3", "p", "45 ducats", "few sales"]],
 ])("the note %s is spelled out", (note, card, lines) => {
     expect(texts(draw([{ ...CARD, ...card, note }]))).toEqual(lines)

@@ -42,7 +42,7 @@ function step(name: string, changes: Partial<StatusEvent> = {}) {
 }
 
 test("all is well", () => {
-    expect(findMessages(healthWith())).toEqual([{ text: "Ready. Prices show by themselves when rewards appear. If they do not, press Ctrl+F8.", tone: "fine" }])
+    expect(findMessages(healthWith())).toEqual([{ text: "Ready.", tone: "fine" }])
     expect(findSteps(healthWith()).map(({ state }) => state)).toEqual(Array(5).fill("works"))
 })
 

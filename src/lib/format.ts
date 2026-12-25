@@ -10,7 +10,7 @@ export const NOTES: Record<Note, string> = {
     unsure: "unsure",
     not_tradable: "not tradable",
     no_price: "no price",
-    asking: "asking",
+    asking: "asking price",
     few_sales: "few sales",
 }
 
