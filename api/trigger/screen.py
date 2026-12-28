@@ -12,6 +12,8 @@ from api.trigger.lines import Signal
 SHOW_S = 17
 # How long prices stay when only the hotkey was pressed, so nothing tells us when the screen closes.
 HOTKEY_SHOW_S = 15
+# How long the overlay says that the hotkey found nothing.
+HOTKEY_FAILED_S = 3
 # When to stop waiting for the rewards of a screen that opened.
 WAIT_FOR_REWARDS_S = 30
 
@@ -86,6 +88,15 @@ class Screen:
         if self._by_hotkey:
             self._deadline = now + HOTKEY_SHOW_S
         return Action.READ
+
+    def fail(self, now: float) -> None:
+        """Take in that a read found nothing. After the hotkey there may be no reward screen at all, so the message only stays for a moment.
+
+        Args:
+            now: The current time in seconds.
+        """
+        if self.is_open and self._by_hotkey:
+            self._deadline = now + HOTKEY_FAILED_S
 
     def tick(self, now: float) -> Action | None:
         """Check the deadline. Call this about twice a second.

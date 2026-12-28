@@ -9,7 +9,7 @@ mod sidecar;
 mod startup;
 mod update;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
@@ -24,12 +24,16 @@ use tauri::{
     include_image,
 };
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+use windows::Win32::Foundation::CloseHandle;
+use windows::Win32::System::Threading::{
+    OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+};
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::{
-    IDYES, MB_ICONWARNING, MB_YESNO, MessageBoxW, SW_SHOWMINNOACTIVE, SW_SHOWNORMAL,
-    SetForegroundWindow, ShowWindow,
+    GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId, IDYES, MB_ICONWARNING, MB_YESNO,
+    MessageBoxW, SW_SHOWMINNOACTIVE, SW_SHOWNORMAL, SetForegroundWindow, ShowWindow,
 };
-use windows::core::{PCWSTR, w};
+use windows::core::{PCWSTR, PWSTR, w};
 
 use sidecar::{Api, Stage};
 
@@ -37,6 +41,14 @@ use sidecar::{Api, Stage};
 const READ_NOW: &str = "read-now";
 /// The event that tells every window which hotkey there is now.
 const HOTKEY_CHANGED: &str = "hotkey-changed";
+/// The game's program. `api/capture/window.py` looks for the same one.
+const GAME_EXE: &str = "warframe.x64.exe";
+/// Only the rehearsal sets this. It names the window to use in place of the game's.
+const GAME_TITLE: &str = "FISSURELENS_GAME_TITLE";
+/// How often we look whether the game is in front.
+const FRONT_TIME: Duration = Duration::from_millis(250);
+/// Enough for any path or title that we compare.
+const MAX_TEXT: usize = 1024;
 /// The event that tells every window to save what is not saved yet, and how long they have for it.
 const QUITTING: &str = "quitting";
 const QUIT_TIME: Duration = Duration::from_millis(500);
@@ -69,9 +81,14 @@ struct Hotkey {
     works: bool,
 }
 
-/// The hotkey that the player wants. There is none until the main window has read the settings.
+/// What we have to remember about the hotkey. Only the main thread changes it.
 #[derive(Default)]
-struct WantedHotkey(Mutex<Option<Hotkey>>);
+struct WantedHotkey {
+    /// The one that the player wants. There is none until the main window has read the settings.
+    current: Mutex<Option<Hotkey>>,
+    /// Whether the game was in front when the key was last turned on or off.
+    in_game: AtomicBool,
+}
 
 /// What we have to remember about the main window.
 #[derive(Default)]
@@ -93,7 +110,7 @@ fn get_api(api: State<'_, Api>) -> Api {
 /// Tell a window which hotkey to press, and whether it works.
 #[tauri::command]
 fn get_hotkey(wanted: State<'_, WantedHotkey>) -> Option<Hotkey> {
-    wanted.0.lock().unwrap().clone()
+    wanted.current.lock().unwrap().clone()
 }
 
 /// Make another key read the screen, and return whether it is ours. Without a key, the current one is off briefly while the player picks another.
@@ -103,23 +120,18 @@ fn set_hotkey(
     wanted: State<'_, WantedHotkey>,
     key: Option<String>,
 ) -> tauri::Result<bool> {
-    let shortcuts = app.global_shortcut();
-    if let Err(error) = shortcuts.unregister_all() {
-        eprintln!("The hotkey could not be turned off: {error}");
-    }
+    release_hotkey(&app);
     let Some(key) = key else {
         return Ok(false);
     };
-    let registered = shortcuts.on_shortcut(key.as_str(), |app, _, event| {
-        if event.state() == ShortcutState::Pressed {
-            let _ = app.emit_to(OVERLAY, READ_NOW, ());
-        }
-    });
-    if let Err(error) = &registered {
-        eprintln!("{key} could not be registered: {error}");
+    // Outside the game this only tries the key, to learn whether another program has it.
+    let works = register_hotkey(&app, &key);
+    let in_game = game_in_front();
+    if !in_game {
+        release_hotkey(&app);
     }
-    let works = registered.is_ok();
-    let mut current = wanted.0.lock().unwrap();
+    wanted.in_game.store(in_game, SeqCst);
+    let mut current = wanted.current.lock().unwrap();
     // A new key that is taken replaces nothing. The player then tries another one, or keeps the old one.
     if works || current.as_ref().is_none_or(|old| old.key == key) {
         let hotkey = Hotkey { key, works };
@@ -127,6 +139,98 @@ fn set_hotkey(
         *current = Some(hotkey);
     }
     Ok(works)
+}
+
+/// Take a key for ourselves, and return whether Windows let us. No other program gets it until we release it.
+fn register_hotkey(app: &AppHandle, key: &str) -> bool {
+    let registered = app.global_shortcut().on_shortcut(key, |app, _, event| {
+        // The player can leave the game just before the key is released.
+        if event.state() == ShortcutState::Pressed && game_in_front() {
+            let _ = app.emit_to(OVERLAY, READ_NOW, ());
+        }
+    });
+    if let Err(error) = &registered {
+        eprintln!("{key} could not be registered: {error}");
+    }
+    registered.is_ok()
+}
+
+/// Give the key back to the other programs.
+fn release_hotkey(app: &AppHandle) {
+    if let Err(error) = app.global_shortcut().unregister_all() {
+        eprintln!("The hotkey could not be turned off: {error}");
+    }
+}
+
+/// Keep the hotkey only while the game is in front, so that it types as usual everywhere else.
+fn watch_front(app: AppHandle) {
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(FRONT_TIME);
+            if game_in_front() == app.state::<WantedHotkey>().in_game.load(SeqCst) {
+                continue;
+            }
+            let handle = app.clone();
+            // `set_hotkey` runs there too, so the two never get in each other's way.
+            if app
+                .run_on_main_thread(move || follow_front(&handle))
+                .is_err()
+            {
+                return;
+            }
+        }
+    });
+}
+
+/// Turn the hotkey on when the game came to the front, and off when it left. The windows only hear of it when another program took the key meanwhile,
+/// or gave it back.
+fn follow_front(app: &AppHandle) {
+    let wanted = app.state::<WantedHotkey>();
+    let in_game = game_in_front();
+    wanted.in_game.store(in_game, SeqCst);
+    release_hotkey(app);
+    if !in_game {
+        return;
+    }
+    if let Some(hotkey) = wanted.current.lock().unwrap().as_mut() {
+        let works = register_hotkey(app, &hotkey.key);
+        if works != hotkey.works {
+            hotkey.works = works;
+            let _ = app.emit(HOTKEY_CHANGED, &*hotkey);
+        }
+    }
+}
+
+/// Check whether the player is in the game. Only the front window's title or its program's name is read.
+fn game_in_front() -> bool {
+    let mut text = [0; MAX_TEXT];
+    // SAFETY: this only asks. There may be no such window, and then the calls below find nothing.
+    let window = unsafe { GetForegroundWindow() };
+    if let Some(title) = std::env::var(GAME_TITLE).ok().filter(|it| !it.is_empty()) {
+        // SAFETY: Windows gets the buffer with its size.
+        let size = unsafe { GetWindowTextW(window, &mut text) };
+        return String::from_utf16_lossy(&text[..size as usize]) == title;
+    }
+    let (mut id, mut size) = (0, MAX_TEXT as u32);
+    // SAFETY: the buffer is as large as `size` says, and the handle is closed right after its only use.
+    let named = unsafe {
+        GetWindowThreadProcessId(window, Some(&mut id));
+        let Ok(process) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, id) else {
+            return false;
+        };
+        let named = QueryFullProcessImageNameW(
+            process,
+            PROCESS_NAME_WIN32,
+            PWSTR(text.as_mut_ptr()),
+            &mut size,
+        );
+        let _ = CloseHandle(process);
+        named
+    };
+    named.is_ok()
+        && Path::new(&String::from_utf16_lossy(&text[..size as usize]))
+            .file_name()
+            .is_some_and(|name| name.eq_ignore_ascii_case(GAME_EXE))
 }
 
 /// Tell a window without a connection what the sidecar is doing, and so whether it is worth waiting for.
@@ -400,6 +504,7 @@ fn main() {
             app.manage(sidecar::keep_running(api));
 
             add_tray(app.handle())?;
+            watch_front(app.handle().clone());
             #[cfg(feature = "packed")]
             startup::refresh();
 

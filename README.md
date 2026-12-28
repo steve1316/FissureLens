@@ -24,7 +24,7 @@ You need Windows 10 or 11 (64-bit), and Warframe in English with its display mod
 1. Download `FissureLens.exe` from the [latest release](https://github.com/steve1316/FissureLens/releases/latest) and put it anywhere you like. There is no installer.
 2. Start it and follow the short setup, then have opened relics appear on screen in-game. The first start also downloads prices from warframe.market which will take a few minutes.
 
-The overlay will appear on top of the opened relics. If they ever do not, press the hotkey, which is `` ` `` on most keyboards. Settings shows yours.
+The overlay will appear on top of the opened relics. If they ever do not, press the hotkey, which is `` ` `` on most keyboards. Settings shows yours. It only works while Warframe is in front, so you can type that key as usual everywhere else.
 
 FissureLens looks for a new version once a day and shows an **Update** button when there is one.
 

@@ -77,6 +77,17 @@ def test_second_hotkey_gets_its_full_time() -> None:
     assert [screen.tick(now) for now in (27.9, 28)] == [None, Action.HIDE]
 
 
+def test_a_message_after_the_hotkey_is_short() -> None:
+    """The hotkey found nothing, so the message goes after 3 seconds. A real reward screen keeps its own time."""
+    screen = Screen()
+    screen.hotkey(0)
+    screen.fail(1)
+    assert [screen.tick(now) for now in (3.9, 4)] == [None, Action.HIDE]
+    screen.signal(Signal.GOT, 10)
+    screen.fail(11)
+    assert screen.tick(20) is None
+
+
 def test_log_tail_survives_restart(tmp_path: Path) -> None:
     """Old lines are skipped, a line split over two reads counts once, and a new log is read from its start.
 
