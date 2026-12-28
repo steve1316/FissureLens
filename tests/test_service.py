@@ -29,6 +29,7 @@ from api.service import Service
 from api.store.db import DB_NAME
 from api.store.db import open_db
 from api.store.settings import DUCATS
+from api.store.settings import KIOSK_LIMITS
 from api.store.settings import Settings
 from api.store.settings import load_settings
 from api.trigger.lines import Signal
@@ -146,12 +147,15 @@ def test_silent_stream_uses_log(service: Service, events: Queue[dict]) -> None:
     assert "stream_silent" in service.snapshot()[1]["problems"]
 
 
-def test_no_request_while_open(service: Service, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The price worker holds every request back until the reward screen has closed.
+@pytest.mark.parametrize(("opened", "closed"), [(Signal.OPEN, Signal.CLOSE), (Signal.KIOSK_OPEN, Signal.HUD_OFF)])
+def test_no_request_while_open(service: Service, monkeypatch: pytest.MonkeyPatch, opened: Signal, closed: Signal) -> None:
+    """The price worker holds every request back until the reward screen or the kiosk has closed.
 
     Args:
         service: The service.
         monkeypatch: Replaces the network and the waiting.
+        opened: The line that opens the screen.
+        closed: The line that closes it.
     """
     open_during, waits = [], []
 
@@ -161,7 +165,7 @@ def test_no_request_while_open(service: Service, monkeypatch: pytest.MonkeyPatch
         Returns:
             An error page.
         """
-        open_during.append(service._screen.is_open)
+        open_during.append(service._screen.is_open or service._kiosk.is_open)
         return httpx.Response(500)
 
     def sleep(seconds: float) -> None:
@@ -172,10 +176,11 @@ def test_no_request_while_open(service: Service, monkeypatch: pytest.MonkeyPatch
         """
         waits.append(seconds)
         if len(waits) == 3:
-            service._on_signal(STREAM, Signal.CLOSE)
+            service._on_signal(STREAM, closed)
 
+    service._reader_broken = True
     monkeypatch.setattr(api.prices.worker, "create_client", lambda should_pause: create_client(httpx.MockTransport(answer), sleep=sleep, should_pause=should_pause))
-    service._on_signal(STREAM, Signal.OPEN)
+    service._on_signal(STREAM, opened)
     service._prices._refresh()
     assert len(waits) >= 3
     assert open_during and not any(open_during)
@@ -368,3 +373,88 @@ def test_history_gets_every_screen(service: Service, events: Queue[dict], monkey
     while next_event(events)["type"] != "read_failed":
         pass
     assert [message for message in heard.queue if message[0] == "read"] == []
+
+
+def test_a_reward_screen_ends_the_kiosk(service: Service, events: Queue[dict]) -> None:
+    """The closing line can get lost. Rewards are short on time, so they win and the kiosk's prices go.
+
+    Args:
+        service: The service.
+        events: The sent events.
+    """
+    # Without this the kiosk's thread would wait for the models.
+    service._reader_broken = True
+    service._on_signal(STREAM, Signal.KIOSK_OPEN)
+    assert service._kiosk.is_open and events.empty()
+    service._on_signal(STREAM, Signal.OPEN)
+    assert (service._kiosk.is_open, next_event(events)) == (False, {"type": "kiosk_closed", "session": 1})
+    # The kiosk's line has to wait for a reward screen that the game announced.
+    service._on_signal(STREAM, Signal.KIOSK_OPEN)
+    assert not service._kiosk.is_open
+
+
+def test_the_kiosk_can_be_turned_off(service: Service, events: Queue[dict]) -> None:
+    """Turning the prices off takes them away at once, and the game's lines do nothing from then on.
+
+    Args:
+        service: The service.
+        events: The sent events.
+    """
+    service._reader_broken = True
+    service._on_signal(STREAM, Signal.KIOSK_OPEN)
+    service.save_settings({"kiosk_on": False})
+    assert {event["type"] for event in (next_event(events), next_event(events))} == {"settings", "kiosk_closed"}
+    service._on_signal(STREAM, Signal.KIOSK_OPEN)
+    assert not service._kiosk.is_open
+
+
+def test_every_limit_is_saved_on_its_own(service: Service) -> None:
+    """Every ducat value has its own box, and a change in one never undoes another one or the defaults.
+
+    Args:
+        service: The service.
+    """
+    service.save_settings({"kiosk_limits": {45: 30}})
+    service.save_settings({"kiosk_limits": {100: 40}})
+    assert service.snapshot()[0]["kiosk_limits"] == {**KIOSK_LIMITS, 45: 30, 100: 40}
+    assert Settings().kiosk_limits == KIOSK_LIMITS == {15: 5, 25: 5, 45: 10, 65: 10, 100: 20}
+
+
+def test_a_late_read_of_an_old_visit_is_dropped(service: Service, events: Queue[dict]) -> None:
+    """A thread can finish its read after the player left. Those prices must not show, and a window that connects late gets the ones on screen.
+
+    Args:
+        service: The service.
+        events: The sent events.
+    """
+    service._reader_broken = True
+    service._on_signal(STREAM, Signal.KIOSK_OPEN)
+    read = {"type": "kiosk_read", "session": 1}
+    service._send_kiosk(1, read)
+    assert (next_event(events), service.snapshot()[-1]) == (read, read)
+    service._on_signal(STREAM, Signal.HUD_OFF)
+    assert next_event(events)["type"] == "kiosk_closed"
+    service._send_kiosk(1, read)
+    assert events.empty() and service.snapshot()[-1]["type"] == "status"
+
+
+def test_old_kiosk_prices_go_before_the_rewards_show(service: Service, events: Queue[dict], monkeypatch: pytest.MonkeyPatch) -> None:
+    """The overlay empties itself when a kiosk closes. Coming after the rewards, that would take the rewards away.
+
+    Args:
+        service: The service.
+        events: The sent events.
+        monkeypatch: Replaces the OCR.
+    """
+    event = {"type": "rewards_read", "screen": 1, "window": make_area(GAME), "cards": []}
+    monkeypatch.setattr(api.service, "OcrEngine", lambda: SimpleNamespace(warm_up=lambda: None))
+    monkeypatch.setattr(service, "_look_at_start", lambda _: None)
+    monkeypatch.setattr(service, "_answer", lambda *_: (event, api.service.Outcome(None, None, 1, 0)))
+    monkeypatch.setattr(service._recorder, "on_read", lambda *_: None)
+    # A visit whose closing line got lost.
+    service._kiosk.start()
+    service._kiosk.seen(False, 0)
+    threading.Thread(target=service._read_jobs, daemon=True).start()
+    service.read_now()
+    types = [next_event(events)["type"] for _ in range(3)]
+    assert types == ["screen_opened", "kiosk_closed", "rewards_read"]
