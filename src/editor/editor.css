@@ -312,3 +312,52 @@
     border: 0;
     cursor: pointer;
 }
+
+.editor .live {
+    color: var(--dim);
+    font-size: 12px;
+}
+
+.editor .controls .next {
+    margin-top: 14px;
+}
+
+/* As wide as a switch, so that the names stay in line. */
+.editor .always {
+    width: 32px;
+    color: var(--dim);
+    font-size: 11px;
+    text-align: center;
+}
+
+/* The Ducat Kiosk's tiles are smaller than the reward cards, and so is their text. */
+.editor .tile img {
+    top: 6px;
+    left: 32px;
+    width: 112px;
+}
+
+.editor .tile .title {
+    bottom: 6px;
+    padding: 0;
+    border: 0;
+    font-size: 18px;
+    line-height: 19px;
+}
+
+.editor .selling {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 14px;
+    color: #e6e9ee;
+    font-size: 18px;
+}
+
+.editor .selling span {
+    color: #cbbd93;
+}
+
+.editor .sum {
+    border-top: 1px solid #59647a;
+}

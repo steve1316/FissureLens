@@ -1,33 +1,44 @@
 import { type KeyboardEvent, type PointerEvent, useRef, useState } from "react"
-import type { Field, Line, Look } from "../overlay/look"
 
-/** What each line is called. */
-const FIELDS: Record<Field, string> = { ducats: "Ducats", sold: "Copies sold", ratio: "Ducats per platinum", vaulted: "Vaulted" }
 /** How far each key moves a line. */
 const KEYS: Record<string, number> = { ArrowUp: -1, ArrowDown: 1 }
 
-/** The lines and how they are split into columns. */
-export type Order = Pick<Look, "lines" | "split">
+/** One line and whether it shows. */
+interface Entry<Name extends string> {
+    /** Which line. */
+    field: Name
+    /** Whether it shows. */
+    on: boolean
+}
 
-/** A row of the list: a line, or null for the divider above the second column. */
-type Row = Line | null
+/** The lines and how they are split into columns. */
+export interface Order<Name extends string> {
+    /** Every line once, in the order they show. */
+    lines: Entry<Name>[]
+    /** How many of them stand in the first column. */
+    split: number
+}
 
 /** A line on the move. */
-interface Held {
+interface Held<Name extends string> {
     /** Which line. */
-    field: Field
+    field: Name
     /** The order from before. */
-    start: Order
+    start: Order<Name>
 }
 
 /** Props for LineList. */
-interface Props extends Order {
+interface Props<Name extends string> extends Order<Name> {
+    /** What each line is called. */
+    names: Record<Name, string>
+    /** A line that always shows, so it has no switch. */
+    fixed?: Name
     /** Whether the layout has columns. Without them there is no divider, and the split stays as it is. */
     divided: boolean
     /** Called while the player drags, and with null when they give up. */
-    onSort: (order: Order | null) => void
+    onSort: (order: Order<Name> | null) => void
     /** Called when something has changed for good. */
-    onChange: (order: Order) => void
+    onChange: (order: Order<Name>) => void
 }
 
 /**
@@ -35,10 +46,11 @@ interface Props extends Order {
  *
  * @param props The lines, the split and whether there are columns.
  */
-export function LineList({ lines, split, divided, onSort, onChange }: Props) {
+export function LineList<Name extends string>({ names, fixed, lines, split, divided, onSort, onChange }: Props<Name>) {
     const list = useRef<HTMLDivElement>(null)
-    const [held, setHeld] = useState<Held | null>(null)
-    const rows: Row[] = divided ? [...lines.slice(0, split), null, ...lines.slice(split)] : lines
+    const [held, setHeld] = useState<Held<Name> | null>(null)
+    // A row is a line, or null for the divider above the second column.
+    const rows: (Entry<Name> | null)[] = divided ? [...lines.slice(0, split), null, ...lines.slice(split)] : lines
 
     /**
      * Move a line to another row.
@@ -47,7 +59,7 @@ export function LineList({ lines, split, divided, onSort, onChange }: Props) {
      * @param to The new row, starting at 0.
      * @returns The new order, or null when that changes nothing.
      */
-    function move(field: Field, to: number): Order | null {
+    function move(field: Name, to: number): Order<Name> | null {
         const from = rows.findIndex((row) => row?.field === field)
         if (to === from || to < 0 || to >= rows.length) {
             return null
@@ -62,7 +74,7 @@ export function LineList({ lines, split, divided, onSort, onChange }: Props) {
      * @param event The press.
      * @param field The line.
      */
-    function onPointerDown(event: PointerEvent, field: Field): void {
+    function onPointerDown(event: PointerEvent, field: Name): void {
         if (event.button === 0) {
             list.current!.setPointerCapture(event.pointerId)
             setHeld({ field, start: { lines, split } })
@@ -110,7 +122,7 @@ export function LineList({ lines, split, divided, onSort, onChange }: Props) {
      * @param event The key.
      * @param field The line.
      */
-    function onKeyDown(event: KeyboardEvent, field: Field): void {
+    function onKeyDown(event: KeyboardEvent, field: Name): void {
         const step = KEYS[event.key]
         if (event.key === "Escape") {
             onCancel()
@@ -130,20 +142,24 @@ export function LineList({ lines, split, divided, onSort, onChange }: Props) {
                     <div key={row.field} className={row.field === held?.field ? "line held" : "line"}>
                         <button
                             className="grip"
-                            aria-label={`Move ${FIELDS[row.field]}. Drag it, or use the up and down keys.`}
+                            aria-label={`Move ${names[row.field]}. Drag it, or use the up and down keys.`}
                             onPointerDown={(event) => onPointerDown(event, row.field)}
                             onKeyDown={(event) => onKeyDown(event, row.field)}
                         >
                             ⠿
                         </button>
                         <label>
-                            <input
-                                type="checkbox"
-                                className="switch"
-                                checked={row.on}
-                                onChange={() => onChange({ lines: lines.map((line) => (line === row ? { ...line, on: !line.on } : line)), split })}
-                            />
-                            {FIELDS[row.field]}
+                            {row.field === fixed ? (
+                                <span className="always">always</span>
+                            ) : (
+                                <input
+                                    type="checkbox"
+                                    className="switch"
+                                    checked={row.on}
+                                    onChange={() => onChange({ lines: lines.map((line) => (line === row ? { ...line, on: !line.on } : line)), split })}
+                                />
+                            )}
+                            {names[row.field]}
                         </label>
                     </div>
                 ) : (
