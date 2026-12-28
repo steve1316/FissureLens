@@ -3,6 +3,7 @@
 Only `load` and `put` touch the database. Looking a price up never does.
 """
 
+import math
 import sqlite3
 from typing import NamedTuple
 
@@ -24,6 +25,11 @@ class Price(NamedTuple):
     volume: int
     # When it was downloaded, in seconds since 1970.
     fetched_at: float
+
+    @property
+    def whole(self) -> int:
+        """The price in whole platinum, as players trade it. Halves go up, and nothing is worth 0. `src/lib/format.ts` has the same rule."""
+        return max(1, math.floor(self.platinum + 0.5))
 
     @property
     def thin(self) -> bool:

@@ -109,7 +109,7 @@ def test_history_endpoints(tmp_path: Path) -> None:
     client.headers["Authorization"] = f"Bearer {TOKEN}"
     overview = client.get("/history").json()
     assert [entry["id"] for entry in overview["runs"]] == [run]
-    assert overview["today"] == overview["week"] == overview["all"] == {"platinum": 4.5, "assumed": 4.5, "ducats": 15}
+    assert overview["today"] == overview["week"] == overview["all"] == {"platinum": 5, "assumed": 5, "ducats": 15}
     assert client.get("/history", params={"without": run}).json()["runs"] == []
 
     assert client.post("/history/pick", json={"screen": screen, "position": 1}).status_code == 204
