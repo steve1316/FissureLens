@@ -81,7 +81,7 @@ def test_old_database_gets_history(tmp_path: Path) -> None:
 
 
 def test_totals_and_assumed(db: sqlite3.Connection) -> None:
-    """Only picked rewards count, one without a price adds nothing, and both kinds of guess count as assumed.
+    """Only picked rewards count, in whole platinum as shown. One without a price adds nothing, and both kinds of guess are assumed.
 
     Args:
         db: The open database.
@@ -91,11 +91,11 @@ def test_totals_and_assumed(db: sqlite3.Connection) -> None:
     add_screen(db, run, 2, 1, store.PLAYER)
     add_screen(db, run, 3, 2, store.ASSUMED_BEST)
     add_screen(db, run, 4, 0, store.ASSUMED_LEFT)
-    assert store.run_totals(db, run) == Totals(27, 22.5, 75)
-    assert store.totals(db) == Totals(27, 22.5, 75)
-    assert store.totals(db, since=STARTED_AT + 150) == Totals(22.5, 22.5, 60)
+    assert store.run_totals(db, run) == Totals(28, 23, 75)
+    assert store.totals(db) == Totals(28, 23, 75)
+    assert store.totals(db, since=STARTED_AT + 150) == Totals(23, 23, 60)
     assert store.totals(db, without=run) == Totals(0, 0, 0)
-    assert [(summary.relics, summary.platinum, summary.assumed) for summary in store.list_runs(db)] == [(4, 27, 22.5)]
+    assert [(summary.relics, summary.platinum, summary.assumed) for summary in store.list_runs(db)] == [(4, 28, 23)]
     assert store.list_runs(db, without=run) == []
 
 

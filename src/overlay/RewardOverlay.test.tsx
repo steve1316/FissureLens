@@ -31,7 +31,7 @@ function texts(html: string): string[] {
 }
 
 test.each([1, 2, 3, 4])("%i cards give as many strips", (count) => {
-    const strip = ["12.3", "p", "45 ducats", "64 sold"]
+    const strip = ["12", "p", "45 ducats", "64 sold"]
     expect(texts(draw(Array<Card>(count).fill(CARD)))).toEqual(Array(count).fill(strip).flat())
 })
 
@@ -39,8 +39,8 @@ test.each<[Note, Partial<Card>, string[]]>([
     ["unsure", { name: null, platinum: null, ducats: null, volume: null }, ["unsure"]],
     ["not_tradable", { platinum: null, ducats: 0, volume: null }, ["not tradable"]],
     ["no_price", { platinum: null, volume: null }, ["no price", "45 ducats"]],
-    ["asking", {}, ["12.3", "p", "45 ducats", "asking price"]],
-    ["few_sales", {}, ["12.3", "p", "45 ducats", "few sales"]],
+    ["asking", {}, ["12", "p", "45 ducats", "asking price"]],
+    ["few_sales", {}, ["12", "p", "45 ducats", "few sales"]],
 ])("the note %s is spelled out", (note, card, lines) => {
     expect(texts(draw([{ ...CARD, ...card, note }]))).toEqual(lines)
 })
@@ -68,17 +68,17 @@ function linesOf(...fields: Field[]): Line[] {
 }
 
 test.each<[LayoutName, string[]]>([
-    ["stacked", ["12.3", "p", "vaulted", "3.6 d/p", "64 sold", "45 ducats"]],
-    ["one_line", ["12.3", "p", "vaulted", "3.6 d/p", "64 sold", "45d"]],
-    ["panel", ["Lex Prime Barrel", "12.3", "p", "vaulted", "3.6 d/p", "64 sold", "45 ducats"]],
+    ["stacked", ["12", "p", "vaulted", "3.8 d/p", "64 sold", "45 ducats"]],
+    ["one_line", ["12", "p", "vaulted", "3.8 d/p", "64 sold", "45d"]],
+    ["panel", ["Lex Prime Barrel", "12", "p", "vaulted", "3.8 d/p", "64 sold", "45 ducats"]],
 ])("the layout %s keeps the player's order", (layout, expected) => {
     expect(texts(draw([{ ...CARD, vaulted: true }], 1, HOUR, { layout, lines: linesOf("vaulted", "ratio", "sold", "ducats") }))).toEqual(expected)
 })
 
 test("a warning shows even when the copies sold are off", () => {
     const lines = defaultLook().lines.map((line) => ({ ...line, on: false }))
-    expect(texts(draw([CARD], 1, HOUR, { lines }))).toEqual(["12.3", "p"])
-    expect(texts(draw([{ ...CARD, note: "few_sales" }], 1, HOUR, { lines }))).toEqual(["12.3", "p", "few sales"])
+    expect(texts(draw([CARD], 1, HOUR, { lines }))).toEqual(["12", "p"])
+    expect(texts(draw([{ ...CARD, note: "few_sales" }], 1, HOUR, { lines }))).toEqual(["12", "p", "few sales"])
 })
 
 test("only the best card is solid and has its own color", () => {

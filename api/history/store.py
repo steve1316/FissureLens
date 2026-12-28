@@ -22,7 +22,9 @@ PLAYER = "player"
 # Every screen with the offer that was picked.
 PICKS = "reward_screen AS s JOIN offer AS o ON o.screen_id = s.id AND o.position = s.pick"
 # Platinum, how much of it is assumed, and ducats. A pick without a price adds nothing.
-SUMS = f"COALESCE(SUM(o.platinum), 0), COALESCE(SUM(CASE WHEN s.pick_source LIKE '{ASSUMED}%' THEN o.platinum END), 0), COALESCE(SUM(o.ducats), 0)"
+# Every price counts in whole platinum, like `Price.whole`, so that the sum is the one of the numbers in the window.
+WHOLE = "MAX(1, CAST(o.platinum + 0.5 AS INTEGER))"
+SUMS = f"COALESCE(SUM({WHOLE}), 0), COALESCE(SUM(CASE WHEN s.pick_source LIKE '{ASSUMED}%' THEN {WHOLE} END), 0), COALESCE(SUM(o.ducats), 0)"
 
 
 class Offer(NamedTuple):

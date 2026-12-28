@@ -25,8 +25,8 @@ test("older days have a date, with the year only when it is another one", () => 
     expect(formatDay(at(2025, 11, 21, 12, 0), now)).toMatch(/2025/)
 })
 
-test("prices are whole from 100 up", () => {
-    expect([4.54, 18, 99.94, 100.4, 0].map(formatPlatinum)).toEqual(["4.5", "18", "99.9", "100", "0"])
+test("prices are whole, and no real price is 0", () => {
+    expect([0.4, 1.5, 2.5, 18, 24.4, 24.5, 0].map(formatPlatinum)).toEqual(["1", "2", "3", "18", "24", "25", "0"])
 })
 
 test("one of something has no s", () => {

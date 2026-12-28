@@ -127,6 +127,17 @@ def test_sold_price_weighted_and_rank_zero() -> None:
     assert sold_price(sales(), NOW) is None
 
 
+@pytest.mark.parametrize(("platinum", "whole"), [(0.4, 1), (1.5, 2), (2.5, 3), (24.4, 24), (24.5, 25), (120, 120)])
+def test_whole_price(platinum: float, whole: int) -> None:
+    """Halves always go up, as in the windows, and nothing that has a price is worth 0.
+
+    Args:
+        platinum: The exact price.
+        whole: What the player sees.
+    """
+    assert Price(SOLD, platinum, 10, NOW).whole == whole
+
+
 def test_price_lifetime(tmp_path: Path) -> None:
     """A price is kept for 8 hours.
 

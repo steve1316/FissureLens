@@ -1,4 +1,4 @@
-import { NOTES, countOf, formatClock, formatDay, formatPlatinum, isAssumed } from "../lib/format"
+import { NOTES, countOf, formatClock, formatDay, formatPlatinum, wholePlatinum, isAssumed } from "../lib/format"
 import type { Offer, RewardScreen, RunSummary, Totals } from "../lib/types"
 import type { History } from "./useHistory"
 
@@ -66,8 +66,8 @@ interface ScreenRowProps {
  * @param props The screen.
  */
 function ScreenRow({ screen, onPick }: ScreenRowProps) {
-    const best = Math.max(...screen.offers.map((offer) => offer.platinum ?? 0))
-    const missed = best > (screen.offers[screen.pick]?.platinum ?? 0)
+    const best = Math.max(...screen.offers.map((offer) => wholePlatinum(offer.platinum ?? 0)))
+    const missed = best > wholePlatinum(screen.offers[screen.pick]?.platinum ?? 0)
     const corrected = screen.pick_source === "player"
     return (
         <li>
