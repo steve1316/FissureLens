@@ -367,6 +367,8 @@ class Service:
                 self._send(event)
                 if event["type"] == "rewards_read":
                     self._recorder.on_read(event, self._pid, self._opened_at)
+                else:
+                    self._screen.fail(time.monotonic())
                 self._send(self._status())
 
     def _read(self, engine: OcrEngine | None, job: Job) -> tuple[dict, Outcome]:
