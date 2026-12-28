@@ -228,6 +228,11 @@ html:has(.app):not(.taller) {
     font-weight: 600;
 }
 
+.app kbd .tick {
+    position: relative;
+    top: 0.4em;
+}
+
 .app .hint {
     color: var(--dim);
     font-size: 12px;
