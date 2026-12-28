@@ -2,9 +2,6 @@
 
 import type { Note, RewardScreen } from "./types"
 
-/** From this price on a decimal says nothing, and the number needs the room. */
-const WHOLE_FROM = 100
-
 /** What stands in place of the number, or beside it for a weak price. */
 export const NOTES: Record<Note, string> = {
     unsure: "unsure",
@@ -15,13 +12,23 @@ export const NOTES: Record<Note, string> = {
 }
 
 /**
- * Write a price with one decimal at most.
+ * Turn a price into whole platinum, as players trade it. Halves go up, and nothing that has a price is worth 0.
+ *
+ * @param platinum The price, or a sum of prices.
+ * @returns The whole number. `Price.whole` in the sidecar follows the same rule.
+ */
+export function wholePlatinum(platinum: number): number {
+    return platinum > 0 ? Math.max(1, Math.round(platinum)) : 0
+}
+
+/**
+ * Write a price.
  *
  * @param platinum The price.
- * @returns Such as `12` or `3.5`.
+ * @returns Such as `12`.
  */
 export function formatPlatinum(platinum: number): string {
-    return String(platinum >= WHOLE_FROM ? Math.round(platinum) : Math.round(platinum * 10) / 10)
+    return String(wholePlatinum(platinum))
 }
 
 /**

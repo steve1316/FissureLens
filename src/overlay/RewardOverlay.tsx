@@ -1,5 +1,5 @@
 import { type CSSProperties, useEffectEvent, useLayoutEffect, useRef } from "react"
-import { NOTES, formatPlatinum } from "../lib/format"
+import { NOTES, formatPlatinum, wholePlatinum } from "../lib/format"
 import type { Card } from "../lib/types"
 import { type Field, LIGHT_INK, type Line, type Look, arrange, inkOn } from "./look"
 import { fitText, stripBoxes } from "./place"
@@ -51,7 +51,7 @@ function formatField(field: Field, card: Card, short: boolean): string | null {
         case "sold":
             return card.platinum === null ? null : `${card.volume} sold`
         case "ratio":
-            return card.ducats && card.platinum ? `${(card.ducats / card.platinum).toFixed(1)} d/p` : null
+            return card.ducats && card.platinum ? `${(card.ducats / wholePlatinum(card.platinum)).toFixed(1)} d/p` : null
         case "vaulted":
             return card.vaulted ? "vaulted" : null
     }
