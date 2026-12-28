@@ -50,7 +50,7 @@ test.each(Object.keys(PROBLEMS) as Problem[])("the problem %s gets a sentence of
     const [message, ...others] = findMessages(healthWith({ problems: [problem] }))
     expect(others).toEqual([])
     expect(message.text).toBe(PROBLEMS[problem].replace("{key}", "Ctrl+F8"))
-    expect(message.tone).toBe(problem.startsWith("prices_") ? "calm" : "act")
+    expect(message.tone).toBe(problem.startsWith("prices_") || problem === "kiosk_not_recognized" ? "calm" : "act")
 })
 
 test("the tray names the problem in one sentence, and only when the player can act on it", () => {
