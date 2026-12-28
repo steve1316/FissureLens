@@ -1,0 +1,27 @@
+{
+    "hud": 1.0,
+    "names": [
+        ["Acceltra Prime Barrel", "Alternox Prime Stock", "Boltor Prime Blueprint", "Citrine Prime Neuroptics Blueprint", "Corinth Prime Stock", "Corufell Prime Receiver"],
+        ["Daikyu Prime Grip", "Dual Zoren Prime Blade", "Inaros Prime Neuroptics Blueprint", "Loki Prime Systems Blueprint", "Mesa Prime Neuroptics Blueprint", "Nezha Prime Neuroptics Blueprint"],
+        ["Sarofang Prime Blade", "Saryn Prime Chassis Blueprint", "Sevagoth Prime Chassis Blueprint", "Sicarus Prime Receiver", "Tipedo Prime Handle", "Venato Prime Blade"]
+    ],
+    "total": 2495,
+    "sell_list": [
+        [1, "Acceltra Prime Barrel", 100],
+        [1, "Alternox Prime Stock", 100],
+        [1, "Boltor Prime Blueprint", 100],
+        [1, "Citrine Prime Neuroptics Blueprint", 100],
+        [1, "Corinth Prime Stock", 100],
+        [1, "Corufell Prime Receiver", 100],
+        [1, "Daikyu Prime Grip", 100],
+        [1, "Dual Zoren Prime Blade", 100],
+        [1, "Inaros Prime Neuroptics Blueprint", 100],
+        [1, "Loki Prime Systems Blueprint", 100],
+        [1, "Mesa Prime Neuroptics Blueprint", 100],
+        [1, "Nezha Prime Neuroptics Blueprint", 100],
+        [1, "Sarofang Prime Blade", 100],
+        [1, "Saryn Prime Chassis Blueprint", 100],
+        [2, "Sevagoth Prime Chassis Blueprint", 200],
+        [1, "Sicarus Prime Receiver", 100]
+    ]
+}
