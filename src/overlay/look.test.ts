@@ -55,3 +55,17 @@ test("text is dark on bright backgrounds and light on dark ones", () => {
         expect(inkOn(color)).not.toBe(LIGHT_INK)
     }
 })
+
+test("a look without a good part for the kiosk keeps the rest", () => {
+    const { kiosk } = defaultLook()
+    for (const damaged of [undefined, "none", { lines: [{ field: "luck", on: true }], sellList: "yes", markColor: "red" }]) {
+        expect(reopen({ size: 110, kiosk: damaged })).toMatchObject({ size: 110, kiosk })
+    }
+    const lines = [
+        { field: "sold", on: false },
+        { field: "platinum", on: false },
+        { field: "ducats", on: true },
+    ]
+    // The kiosk is about platinum, so that value cannot be off.
+    expect(reopen({ kiosk: { lines, sellList: false, markColor: "#123456" } })!.kiosk).toEqual({ lines: [lines[0], { field: "platinum", on: true }, lines[2]], sellList: false, markColor: "#123456" })
+})

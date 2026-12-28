@@ -40,7 +40,17 @@ vi.mock("../lib/api", () => ({
 vi.mock("../editor/useSample", () => ({ useSample: () => ({ showing: fake.showing, receive: () => undefined, show: vi.fn(), hide: fake.hideSample }) }))
 vi.mock("../windows/Frame", () => ({ Frame: ({ children }: { children: ReactNode }) => children }))
 
-const SETTINGS: SettingsEvent = { type: "settings", best_rule: "platinum", overlay: makeDocument(defaultLook()), hotkey: "Ctrl+F8", setup_done: false, seen_version: "", minimize_to: "taskbar" }
+const SETTINGS: SettingsEvent = {
+    type: "settings",
+    best_rule: "platinum",
+    overlay: makeDocument(defaultLook()),
+    hotkey: "Ctrl+F8",
+    setup_done: false,
+    seen_version: "",
+    minimize_to: "taskbar",
+    kiosk_on: true,
+    kiosk_limits: { "15": 5, "25": 5, "45": 10, "65": 10, "100": 20 },
+}
 
 /** Takes the window away. */
 let unmount: () => void

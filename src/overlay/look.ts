@@ -33,6 +33,27 @@ export interface Line {
     on: boolean
 }
 
+/** A value on a label under a tile of the Ducat Kiosk. */
+export type KioskField = "platinum" | "ducats" | "sold"
+
+/** One value and whether it shows. */
+export interface KioskLine {
+    /** Which value. */
+    field: KioskField
+    /** Whether it shows. Platinum always does. */
+    on: boolean
+}
+
+/** What is different at the Ducat Kiosk. Size, opacity and the labels' color are the same as for the rewards. */
+export interface KioskLook {
+    /** Every value once, in the order they show. The first one is large and bold. */
+    lines: KioskLine[]
+    /** Whether the sell list has prices and a platinum total. Its warning always shows. */
+    sellList: boolean
+    /** Background of the parts that are worth more in platinum. */
+    markColor: string
+}
+
 /** Everything about how the prices look. */
 export interface Look {
     /** The chosen layout. */
@@ -55,6 +76,8 @@ export interface Look {
     bestColor: string
     /** Background of the other cards. */
     cardColor: string
+    /** What is different at the Ducat Kiosk. */
+    kiosk: KioskLook
 }
 
 /** How the text stands in the chosen layout. */
@@ -87,6 +110,8 @@ const RIGHT: Record<LayoutName, Range> = { stacked: { min: -200, max: 200 }, one
 const DOWN: Range = { min: -100, max: 390 }
 /** Limits for `size`. Above this the strips would be as wide as the cards. */
 export const SIZE: Range = { min: 80, max: 130 }
+/** The biggest size at the Ducat Kiosk. More does not fit under a tile. */
+export const KIOSK_LARGEST = 120
 /** Limits for `opacity`. */
 export const OPACITY: Range = { min: 30, max: 100 }
 /** Every side the text can stand on. */
@@ -125,6 +150,15 @@ export function defaultLook(): Look {
         opacity: 75,
         bestColor: "#45c4f5",
         cardColor: "#080d15",
+        kiosk: {
+            lines: [
+                { field: "platinum", on: true },
+                { field: "ducats", on: true },
+                { field: "sold", on: true },
+            ],
+            sellList: true,
+            markColor: "#f0b232",
+        },
     }
 }
 
@@ -174,14 +208,14 @@ function parseColor(value: unknown): string | null {
  * Check the lines from outside.
  *
  * @param value Anything.
+ * @param expected Every line that there has to be.
  * @returns Every line exactly once, or null.
  */
-function parseLines(value: unknown): Line[] | null {
-    const expected = defaultLook().lines
+function parseLines<Name extends string>(value: unknown, expected: { field: Name; on: boolean }[]): { field: Name; on: boolean }[] | null {
     if (!Array.isArray(value) || value.length !== expected.length) {
         return null
     }
-    const lines: Line[] = []
+    const lines: { field: Name; on: boolean }[] = []
     for (const line of value) {
         const field = isRecord(line) ? expected.find((each) => each.field === line.field)?.field : undefined
         if (!field || typeof line.on !== "boolean" || lines.some((each) => each.field === field)) {
@@ -201,6 +235,25 @@ function parseLines(value: unknown): Line[] | null {
  */
 export function limitPlace(layout: LayoutName, place: Place): Place {
     return { right: clamp(place.right, RIGHT[layout]), down: clamp(place.down, DOWN) }
+}
+
+/**
+ * Check the Ducat Kiosk's part of a look from outside. Looks that were saved before it existed have none, and a damaged one must not cost the rest.
+ *
+ * @param value Anything.
+ * @returns The checked part. Whatever is missing or wrong is as the app starts with it.
+ */
+function parseKiosk(value: unknown): KioskLook {
+    const usual = defaultLook().kiosk
+    if (!isRecord(value)) {
+        return usual
+    }
+    const lines = parseLines(value.lines, usual.lines)?.map((line) => (line.field === "platinum" ? { ...line, on: true } : line))
+    return {
+        lines: lines ?? usual.lines,
+        sellList: typeof value.sellList === "boolean" ? value.sellList : usual.sellList,
+        markColor: parseColor(value.markColor) ?? usual.markColor,
+    }
 }
 
 /**
@@ -224,7 +277,7 @@ function parseLook(value: unknown): Look | null {
         places[layout] = { right, down }
     }
     const layout = (Object.keys(RIGHT) as LayoutName[]).find((name) => name === value.layout)
-    const lines = parseLines(value.lines)
+    const lines = parseLines(value.lines, defaultLook().lines)
     const split = parseNumber(value.split, { min: 0, max: defaultLook().lines.length })
     const align = ALIGNS.find((name) => name === value.align)
     const platinum = PLATINUM_SIDES.find((name) => name === value.platinum)
@@ -235,7 +288,7 @@ function parseLook(value: unknown): Look | null {
     if (!layout || !lines || split === null || !align || !platinum || size === null || opacity === null || !bestColor || !cardColor) {
         return null
     }
-    return { layout, places: places as Record<LayoutName, Place>, lines, split, align, platinum, size, opacity, bestColor, cardColor }
+    return { layout, places: places as Record<LayoutName, Place>, lines, split, align, platinum, size, opacity, bestColor, cardColor, kiosk: parseKiosk(value.kiosk) }
 }
 
 /**

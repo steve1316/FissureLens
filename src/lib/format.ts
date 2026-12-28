@@ -1,6 +1,9 @@
 // How the windows and the overlay write prices, days and times.
 
-import type { Note, RewardScreen } from "./types"
+import type { KioskTotal, KioskWarning, Note, RewardScreen } from "./types"
+
+/** Older prices than this get a line that says so. It is how long a price counts as fresh. */
+const OLD_PRICE_S = 8 * 3600
 
 /** What stands in place of the number, or beside it for a weak price. */
 export const NOTES: Record<Note, string> = {
@@ -10,6 +13,9 @@ export const NOTES: Record<Note, string> = {
     asking: "asking price",
     few_sales: "few sales",
 }
+
+/** The same notes where there is little room, under a tile of the Ducat Kiosk. */
+export const KIOSK_NOTES: Record<Note, string> = { ...NOTES, asking: "asking" }
 
 /**
  * Turn a price into whole platinum, as players trade it. Halves go up, and nothing that has a price is worth 0.
@@ -29,6 +35,43 @@ export function wholePlatinum(platinum: number): number {
  */
 export function formatPlatinum(platinum: number): string {
     return String(wholePlatinum(platinum))
+}
+
+/**
+ * Write how old the prices are, if they are old.
+ *
+ * @param ageS The age of the oldest one in seconds, or null when there is none.
+ * @returns Such as `Prices are 9 hours old`, or null while they are fresh.
+ */
+export function formatOldPrices(ageS: number | null): string | null {
+    return ageS !== null && ageS > OLD_PRICE_S ? `Prices are ${Math.floor(ageS / 3600)} hours old` : null
+}
+
+/**
+ * Write what stands in place of the sell list's platinum while there is no sum.
+ *
+ * @param total The sell list's total. Its state is not `sum`.
+ * @returns Such as `not all read`.
+ */
+export function formatNoTotal(total: KioskTotal): string {
+    return total.state === "not_all_read" ? "not all read" : `${countOf(total.missing, "row")} without a price`
+}
+
+/**
+ * Write the line above the sell list.
+ *
+ * @param warning What is known about the sell list.
+ * @returns One or two short sentences.
+ */
+export function formatKioskWarning({ kind, count, missing }: KioskWarning): string {
+    if (kind === "unread") {
+        return "The sell list is not fully read. Scroll it to check the rest."
+    }
+    if (kind === "exact") {
+        return count === 1 ? "1 part in the sell list is worth more in platinum" : `${count} parts in the sell list are worth more in platinum`
+    }
+    const rest = missing === 0 ? "Scroll the sell list for the rest." : `${countOf(missing, "row")} ${missing === 1 ? "has" : "have"} no price.`
+    return `At least ${count} worth more in platinum. ${rest}`
 }
 
 /**

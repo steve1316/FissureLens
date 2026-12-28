@@ -42,7 +42,17 @@ function sized(size: number): AppSettings {
  * @returns The event.
  */
 function savedAs({ bestRule, look }: AppSettings): SettingsEvent {
-    return { type: "settings", best_rule: bestRule, overlay: makeDocument(look), hotkey: "Ctrl+F8", setup_done: true, seen_version: "", minimize_to: "taskbar" }
+    return {
+        type: "settings",
+        best_rule: bestRule,
+        overlay: makeDocument(look),
+        hotkey: "Ctrl+F8",
+        setup_done: true,
+        seen_version: "",
+        minimize_to: "taskbar",
+        kiosk_on: true,
+        kiosk_limits: { "15": 5, "25": 5, "45": 10, "65": 10, "100": 20 },
+    }
 }
 
 beforeEach(async () => {

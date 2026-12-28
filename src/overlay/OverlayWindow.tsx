@@ -4,7 +4,8 @@ import { type CSSProperties, useEffect, useEffectEvent, useRef, useState } from 
 import { flushSync } from "react-dom"
 import { postRead, postShown, useEvents, useHotkey } from "../lib/api"
 import { describeFailureOnGame } from "../lib/health"
-import type { ApiEvent, GameArea, ReadFailedEvent, RewardsReadEvent, SampleEvent } from "../lib/types"
+import type { ApiEvent, GameArea, KioskReadEvent, ReadFailedEvent, RewardsReadEvent, SampleEvent } from "../lib/types"
+import { KioskOverlay } from "./KioskOverlay"
 import { type BestRule, defaultLook, openDocument } from "./look"
 import { BELOW_LABELS, CARD_PITCH, CARD_TOP, CARD_WIDTH, coversPick, panelEdge } from "./place"
 import { RewardOverlay } from "./RewardOverlay"
@@ -16,7 +17,7 @@ const MOST_CARDS = 4
 const FRAME_LIMIT_MS = 100
 
 /** Something to show over the game. */
-type Content = RewardsReadEvent | ReadFailedEvent | SampleEvent
+type Content = RewardsReadEvent | ReadFailedEvent | SampleEvent | KioskReadEvent
 
 /**
  * Wait until what was just drawn is on screen.
@@ -43,6 +44,8 @@ export function OverlayWindow() {
     // Goes up with every change, so that a slow step can tell that it is out of date.
     const turn = useRef(0)
     const visible = useRef(false)
+    // Where the window was last put. The kiosk sends new labels many times while the game stays where it is.
+    const shownArea = useRef<GameArea | null>(null)
 
     /**
      * Lie over the game and show something.
@@ -61,6 +64,7 @@ export function OverlayWindow() {
             return false
         }
         visible.current = true
+        shownArea.current = area
         flushSync(() => setContent(next))
         await overlay.show()
         await nextFrame()
@@ -73,6 +77,7 @@ export function OverlayWindow() {
         if (!visible.current) {
             return
         }
+        shownArea.current = null
         flushSync(() => setContent(null))
         await nextFrame()
         if (mine === turn.current) {
@@ -115,7 +120,20 @@ export function OverlayWindow() {
             }
         } else if (event.type === "sample") {
             await showBriefly(event, event.window, SAMPLE_MS)
-        } else if (event.type === "screen_opened" || event.type === "screen_closed") {
+        } else if (event.type === "kiosk_read") {
+            const at = shownArea.current
+            const { left, top, width, height } = event.window
+            if (visible.current && at && at.left === left && at.top === top && at.width === width && at.height === height) {
+                // The window is already in place, so only its content changes. Moving it again would cost a frame or two.
+                turn.current++
+                flushSync(() => setContent(event))
+            } else {
+                await show(event, event.window)
+            }
+        } else if (event.type === "kiosk_hidden" && event.part !== "all") {
+            const labels = event.part === "grid" ? { chips: [] } : { sell_list: [], total: null, warning: null }
+            flushSync(() => setContent((current) => (current?.type === "kiosk_read" ? { ...current, ...labels } : current)))
+        } else if (event.type === "screen_opened" || event.type === "screen_closed" || event.type === "kiosk_closed" || event.type === "kiosk_hidden") {
             await hide()
         }
     }
@@ -155,6 +173,9 @@ export function OverlayWindow() {
         const cards = content.type === "sample" ? makeSample(content.count, rule, area.width / 2, area.height / 2 - CARD_TOP * scale, scale) : content.cards
         const priceAgeS = content.type === "sample" ? null : content.price_age_s
         return <RewardOverlay cards={cards} look={look} scale={scale} priceAgeS={priceAgeS} pixelRatio={pixelRatio} rightEdge={panelEdge(area.width / scale)} />
+    }
+    if (content?.type === "kiosk_read") {
+        return <KioskOverlay event={content} look={look} pixelRatio={pixelRatio} />
     }
     if (content?.scale) {
         const style = {

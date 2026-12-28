@@ -1,0 +1,99 @@
+/* The Ducat Kiosk's labels. Sizes are in units, like the reward overlay's, so they shrink with the game's HUD scale. */
+
+.kiosk .chip {
+    --dim: #b9c8d8;
+    --weak: #ffc861;
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: calc(var(--text) * 8);
+    box-sizing: border-box;
+    color: var(--ink);
+    background: var(--card);
+    /* Only new labels fade in. They vanish at once, because the list or a tooltip is already where they were. */
+    animation: chip-in 90ms ease-out;
+}
+
+/* An asking price, or one with few sales behind it, and a total that holds one. */
+.kiosk .chip.dashed {
+    border: calc(var(--unit) * 1.5) dashed color-mix(in srgb, var(--ink) 65%, transparent);
+}
+
+/* The game leaves little room beside its total, so words may take two lines. */
+.kiosk .chip.total .word {
+    font-size: calc(var(--text) * 11.5);
+    line-height: 1.15;
+    text-align: center;
+    white-space: normal;
+}
+
+.kiosk .chip.warning {
+    padding: 0 calc(var(--unit) * 8);
+    font-size: calc(var(--text) * 14);
+    font-weight: 600;
+    line-height: 1.15;
+    text-align: center;
+    white-space: normal;
+}
+
+@keyframes chip-in {
+    from {
+        opacity: 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .kiosk .chip {
+        animation: none;
+    }
+}
+
+/* It begins at its place, where the reward overlay's line is centered on it. */
+.kiosk .age {
+    transform: translateY(-50%);
+}
+
+.kiosk.bright .chip {
+    --dim: color-mix(in srgb, var(--ink) 80%, transparent);
+    --weak: var(--ink);
+}
+
+/* A part that is worth more in platinum. It is always solid, so that it stands out on any background. */
+.kiosk .chip.amber {
+    --ink: var(--mark-ink);
+    --dim: color-mix(in srgb, var(--mark-ink) 78%, var(--mark));
+    --weak: var(--mark-ink);
+    color: var(--mark-ink);
+    background: var(--mark);
+}
+
+.kiosk .chip .value {
+    font-size: calc(var(--text) * 15);
+    line-height: 1;
+}
+
+.kiosk .chip .value small {
+    margin-left: calc(var(--text) * 1);
+    font-size: calc(var(--text) * 12);
+    font-weight: 400;
+}
+
+/* The value that the player put first. */
+.kiosk .chip .value.first {
+    font-size: calc(var(--text) * 19);
+    font-weight: 600;
+}
+
+.kiosk .chip .value.first small {
+    font-size: calc(var(--text) * 13);
+}
+
+.kiosk .chip .word {
+    color: var(--dim);
+    font-size: calc(var(--text) * 13);
+}
+
+.kiosk .chip .word.weak {
+    color: var(--weak);
+}
