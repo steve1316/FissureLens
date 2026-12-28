@@ -11,6 +11,7 @@ from rapidfuzz import process
 from rapidfuzz.distance import Levenshtein
 
 from api.catalog.catalog import Item
+from api.ocr.engine import Line
 from api.ocr.titles import TitleText
 
 # Lowest score, out of 100, that can be accepted.
@@ -85,13 +86,26 @@ class Matcher:
         Returns:
             The reward and its score. The item is `None` when the title is not clear enough.
         """
-        top, bottom = name_key(title.top.text), name_key(title.bottom.text)
-        if not bottom:
+        return self.match_lines([title.top, title.bottom])
+
+    def match_lines(self, lines: list[Line]) -> Match:
+        """Find the reward that a name of several lines means. The Ducat Kiosk writes names on up to three lines.
+
+        Args:
+            lines: The lines from top to bottom. The last one is always part of the name, and empty ones above it end the name.
+
+        Returns:
+            The reward and its score. The item is `None` when the name is not clear enough.
+        """
+        keys = [name_key(line.text) for line in lines]
+        if not keys or not keys[-1]:
             return Match(None, 0)
-        # The top line may hold stray marks from the item's picture, so the bottom line is also tried alone.
-        queries = [(bottom, title.bottom.score)]
-        if top:
-            queries.append((top + bottom, min(title.top.score, title.bottom.score)))
+        # A line further up may hold stray marks from the item's picture, so every ending is tried: the last line alone, the last two, and so on.
+        queries: list[tuple[str, float]] = []
+        for first in range(len(lines) - 1, -1, -1):
+            if not keys[first]:
+                break
+            queries.append(("".join(keys[first:]), min(line.score for line in lines[first:])))
 
         scores: dict[str, float] = {}
         for query, read_score in queries:
