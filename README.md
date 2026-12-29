@@ -10,6 +10,7 @@ give you little say in how they look. It is built around fixing those three thin
 - **Speed.** Prices show up about half a second after the rewards do. They are already cached on your PC from warframe.market, so nothing has to load while you choose.
 - **Your look.** Customize the overlay as you like. Choose the layout, size, colors, which lines show and in what order, and whether platinum or ducats decide the best pick. A live preview shows every change.
 - **Any scale.** Works at every HUD scale from 50% to 100% in-game and adjusts to the size of your game window.
+- **Ducat Kiosk.** See what each part is worth in platinum before you sell it for ducats, with a warning when the sell list holds something worth keeping.
 - **History.** See what each run, day and week was worth.
 - **Portable.** One `.exe` with no installer.
 
@@ -24,7 +25,7 @@ You need Windows 10 or 11 (64-bit), and Warframe in English with its display mod
 1. Download `FissureLens.exe` from the [latest release](https://github.com/steve1316/FissureLens/releases/latest) and put it anywhere you like. There is no installer.
 2. Start it and follow the short setup, then have opened relics appear on screen in-game. The first start also downloads prices from warframe.market which will take a few minutes.
 
-The overlay will appear on top of the opened relics. If they ever do not, press the hotkey, which is `` ` `` on most keyboards. Settings shows yours. It only works while Warframe is in front, so you can type that key as usual everywhere else.
+The overlay will appear on top of the opened relics. If they ever do not, press the hotkey, which is `` ` `` on most keyboards. Settings shows yours. It also brings up the prices at the Ducat Kiosk if they are missing there. It only works while Warframe is in front, so you can type that key as usual everywhere else.
 
 FissureLens looks for a new version once a day and shows an **Update** button when there is one.
 
@@ -34,8 +35,9 @@ FissureLens is a fan project. It is not made, approved or supported by Digital E
 
 What it reads:
 
-- a screenshot of the game's window, when a reward screen opens or you press the hotkey
-- the game's log, only to know when the reward screens appear
+- screenshots of the game's window, once when FissureLens starts, when a reward screen opens, while the Ducat Kiosk is open, or when you press the hotkey
+- where your mouse is while the Ducat Kiosk is open, to keep prices off the game's tooltips
+- the game's log, only to know when the reward screens and the Ducat Kiosk appear
 - the game's display settings, for the window mode and the HUD scale
 - the launcher's language setting, to check that the game is in English
 
