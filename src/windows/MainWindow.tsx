@@ -75,8 +75,9 @@ export function MainWindow() {
     const [checking, setChecking] = useState(false)
     const started = useRef(false)
     const [rewardsOpen, setRewardsOpen] = useState(false)
+    const [kioskOpen, setKioskOpen] = useState(false)
     const [seen, setSeen] = useState<string | null>(null)
-    const update = useUpdate(rewardsOpen, seen)
+    const update = useUpdate(rewardsOpen || kioskOpen, seen)
     const status = health.link === "up" ? health.status : null
     const line = describeUpdate(update)
     const news = { versions: update.notes, canUpdate: canUpdate(update.state) }
@@ -92,6 +93,9 @@ export function MainWindow() {
     function onEvent(event: ApiEvent): void {
         if (event.type === "screen_opened" || event.type === "screen_closed") {
             setRewardsOpen(event.type === "screen_opened")
+        }
+        if (event.type === "kiosk_read" || event.type === "kiosk_closed") {
+            setKioskOpen(event.type === "kiosk_read")
         }
         if (event.type !== "settings") {
             return
@@ -117,6 +121,7 @@ export function MainWindow() {
         // Without the sidecar nobody would say that the screen was closed.
         if (health.link !== "up") {
             setRewardsOpen(false)
+            setKioskOpen(false)
         }
     }, [health.link])
 

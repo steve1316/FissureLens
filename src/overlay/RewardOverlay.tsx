@@ -1,12 +1,10 @@
 import { type CSSProperties, useEffectEvent, useLayoutEffect, useRef } from "react"
-import { NOTES, formatPlatinum, wholePlatinum } from "../lib/format"
+import { NOTES, formatOldPrices, formatPlatinum, wholePlatinum } from "../lib/format"
 import type { Card } from "../lib/types"
 import { type Field, LIGHT_INK, type Line, type Look, arrange, inkOn } from "./look"
 import { fitText, stripBoxes } from "./place"
 import "./overlay.css"
 
-/** Older prices than this get a line that says so. It is how long a price counts as fresh. */
-const OLD_PRICE_S = 8 * 3600
 /** How much of the space at a strip's right end the text has to leave free. */
 const FREE_END = 0.6
 
@@ -141,6 +139,7 @@ export function RewardOverlay({ cards, look, scale, priceAgeS, pixelRatio, right
     const reportFit = useEffectEvent((text: number) => onFit?.(text))
     const first = cards[0]
     const last = cards[cards.length - 1]
+    const oldPrices = formatOldPrices(priceAgeS)
     const unit = scale / pixelRatio
     const middle = (first.left + last.left + last.width) / 2 / pixelRatio
     const top = first.top / pixelRatio
@@ -188,10 +187,10 @@ export function RewardOverlay({ cards, look, scale, priceAgeS, pixelRatio, right
                     </div>
                 )
             })}
-            {priceAgeS !== null && priceAgeS > OLD_PRICE_S ? (
+            {oldPrices ? (
                 // A single card sits right below the countdown, so the line goes beside it.
                 <div className="age" style={{ left: (last.left + last.width) / pixelRatio + (cards.length > 1 ? -99 : 110) * unit, top: last.top / pixelRatio - 39 * unit }}>
-                    Prices are {Math.floor(priceAgeS / 3600)} hours old
+                    {oldPrices}
                 </div>
             ) : null}
         </div>

@@ -1,0 +1,16 @@
+{
+    "hud": 1.0,
+    "names": [
+        ["Acceltra Prime Barrel", "Akarius Prime Barrel", "Akarius Prime Link", "Akarius Prime Receiver", "Akbronco Prime Link", "Akmagnus Prime Link"],
+        ["Akvasto Prime Link", "Alternox Prime Stock", "Ballistica Prime String", "Ballistica Prime Upper Limb", "Boltor Prime Blueprint", "Braton Prime Stock"],
+        ["Burston Prime Barrel", "Carrier Prime Blueprint", "Cedo Prime Barrel", "Citrine Prime Neuroptics Blueprint", "Corinth Prime Stock", "Corufell Prime Receiver"]
+    ],
+    "total": 335,
+    "sell_list": [
+        [1, "Ballistica Prime Upper Limb", 45],
+        [1, "Citrine Prime Neuroptics Blueprint", 100],
+        [1, "Cedo Prime Barrel", 45],
+        [1, "Ballistica Prime String", 45],
+        [1, "Alternox Prime Stock", 100]
+    ]
+}

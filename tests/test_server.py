@@ -39,6 +39,7 @@ def test_token_required() -> None:
         ("/settings", {"best_rule": "ducats", "overlay": {"any": 1}}),
         ("/choices", {"setup_done": True}),
         ("/choices", {"minimize_to": "tray"}),
+        ("/choices", {"kiosk_limits": {"45": 30}}),
         ("/refresh", None),
         ("/sample", {"count": 4}),
     ]
@@ -46,7 +47,7 @@ def test_token_required() -> None:
         for headers, code in (({}, 401), ({"Authorization": "Bearer wrong"}, 401), ({"Authorization": f"Bearer {TOKEN}"}, 200)):
             assert calls == []
             assert [client.post(path, headers=headers, json=body).status_code for path, body in requests] == [code] * len(requests)
-        assert calls == ["read", (7, True), {"best_rule": "ducats", "overlay": {"any": 1}}, {"setup_done": True}, {"minimize_to": "tray"}, "refresh", 4]
+        assert calls == ["read", (7, True), {"best_rule": "ducats", "overlay": {"any": 1}}, {"setup_done": True}, {"minimize_to": "tray"}, {"kiosk_limits": {45: 30}}, "refresh", 4]
 
         for address in ("/ws", "/ws?token=wrong"):
             with pytest.raises(WebSocketDisconnect) as refused, client.websocket_connect(address):
@@ -65,6 +66,9 @@ def test_token_required() -> None:
         ("/choices", {"hotkey": ""}),
         ("/choices", {"hotkey": "F" * 41}),
         ("/choices", {"minimize_to": "dock"}),
+        ("/choices", {"kiosk_limits": {"45": 0}}),
+        ("/choices", {"kiosk_limits": {"45": 1000}}),
+        ("/choices", {"kiosk_limits": {"44": 10}}),
     ],
 )
 def test_wrong_values_are_refused(path: str, body: dict) -> None:

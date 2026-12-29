@@ -23,7 +23,8 @@
     flex: 1;
 }
 
-.app .settings .line.off > div {
+.app .settings .line.off > div,
+.app .settings .line.off > label {
     opacity: 0.45;
 }
 
@@ -44,11 +45,59 @@
     padding: 3px 14px;
 }
 
+/* The font leaves room below the digits and capitals, so the space above them is larger here and in the limits. */
 .app .settings kbd {
-    padding: 2px 12px;
+    padding: 4px 12px 2px;
 }
 
 .app .settings code {
     font-family: Consolas, monospace;
     font-size: 12px;
+}
+
+/* The limits belong to the row above them, so the line comes after both. */
+.app .settings .line:has(+ .limits) {
+    border-bottom: 0;
+}
+
+.app .settings .limits {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+    padding: 4px 0 10px;
+    border-bottom: 1px solid var(--line);
+}
+
+.app .settings .limits.off label {
+    opacity: 0.45;
+}
+
+.app .settings .limits label {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    color: var(--dim);
+    font-size: 12px;
+}
+
+.app .settings .limits input {
+    position: relative;
+    box-sizing: border-box;
+    width: 100%;
+    padding: 5px 6px 1px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    color: var(--ink);
+    background: transparent;
+    font: inherit;
+    font-size: 13px;
+    text-align: center;
+}
+
+/* The arrows show while the mouse is on the box. They take no room, so the number stays in the middle. */
+.app .settings .limits input::-webkit-inner-spin-button {
+    position: absolute;
+    top: 0;
+    right: 3px;
+    height: 100%;
 }

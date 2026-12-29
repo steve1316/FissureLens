@@ -22,12 +22,16 @@ GOT_LINE = b"2.0 Script [Info]: ProjectionRewardChoice.lua: Got rewards\r\n"
         (b"1.0 Sys [Info]: VoidProjections: OpenVoidProjectionRewardScreenRMI", Signal.OPEN),
         (GOT_LINE, Signal.GOT),
         (b"3.0 Script [Info]: ProjectionRewardChoice.lua: Relic reward screen shut down", Signal.CLOSE),
-        (b"4.0 Script [Info]: ProjectionsCountdown.lua: Initialize timer 15", None),
+        (b"4.0 Script [Info]: InventoryTest.lua: InventoryTest - CurrMode: Selling Prime Parts", Signal.KIOSK_OPEN),
+        (b"5.0 Script [Info]: InventoryTest.lua: PopulateGrid complete", Signal.KIOSK_FILLED),
+        (b"6.0 Script [Info]: InventoryTest.lua: DBG: HudVis 0", Signal.HUD_OFF),
+        (b"7.0 Script [Info]: InventoryTest.lua: InventoryTest - CurrMode: Selling", None),
+        (b"8.0 Script [Info]: ProjectionsCountdown.lua: Initialize timer 15", None),
         (b"", None),
     ],
 )
 def test_signals(line: bytes, signal: Signal | None) -> None:
-    """Three lines count and every other line is ignored.
+    """Only our own lines count, and the inventory's other modes are not the kiosk.
 
     Args:
         line: A line from the game.

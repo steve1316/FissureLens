@@ -32,7 +32,7 @@
 
 .app .setup kbd {
     min-width: 170px;
-    padding: 7px 14px;
+    padding: 8px 14px 6px;
     font-size: 16px;
     text-align: center;
 }

@@ -35,7 +35,17 @@ vi.mock("../lib/api", () => ({
 }))
 vi.mock("../windows/Frame", () => ({ MINIMIZE_KEY: "minimize-to", Frame: ({ children }: { children: ReactNode }) => children }))
 
-const SETTINGS: SettingsEvent = { type: "settings", best_rule: "platinum", overlay: null, hotkey: "Ctrl+F8", setup_done: true, seen_version: "", minimize_to: "taskbar" }
+const SETTINGS: SettingsEvent = {
+    type: "settings",
+    best_rule: "platinum",
+    overlay: null,
+    hotkey: "Ctrl+F8",
+    setup_done: true,
+    seen_version: "",
+    minimize_to: "taskbar",
+    kiosk_on: true,
+    kiosk_limits: { "15": 5, "25": 5, "45": 10, "65": 10, "100": 20 },
+}
 
 /**
  * Get the words on the page.
@@ -160,4 +170,51 @@ test("a hotkey that another program has says so", async () => {
     await open()
     await act(async () => fake.receive({ ...SETTINGS, minimize_to: "tray" }))
     expect(document.querySelector("p.bad")!.textContent).toBe("Another program uses Ctrl+F8, so it does not work here.")
+})
+
+/**
+ * Type into one of the limits.
+ *
+ * @param ducats Which one.
+ * @param text What to type.
+ * @returns The box.
+ */
+async function type(ducats: number, text: string): Promise<HTMLInputElement> {
+    const box = find(`Mark parts for ${ducats} ducats from this many platinum`)
+    await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(box, text)
+        box.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+    return box
+}
+
+test("every ducat value has a limit that is saved on its own", async () => {
+    expect([...document.querySelectorAll<HTMLInputElement>(".limits input")].map(({ value }) => value)).toEqual(["5", "5", "10", "10", "20"])
+    vi.useFakeTimers()
+    try {
+        await type(45, "3")
+        const box = await type(45, "30")
+        expect(fake.postChoices).not.toHaveBeenCalled()
+        await act(() => vi.advanceTimersByTimeAsync(1000))
+        // The typed number stays until the saved one arrives, or the old one would flash up.
+        expect([fake.postChoices.mock.calls, box.value]).toEqual([[[{ kiosk_limits: { "45": 30 } }]], "30"])
+    } finally {
+        vi.useRealTimers()
+    }
+})
+
+test("a limit that is no number from 1 to 999 goes back", async () => {
+    for (const wrong of ["0", "1000", ""]) {
+        const box = await type(100, wrong)
+        await act(async () => void box.dispatchEvent(new FocusEvent("focusout", { bubbles: true })))
+        expect(box.value).toBe("20")
+    }
+    expect(fake.postChoices).not.toHaveBeenCalled()
+})
+
+test("the limits rest while the kiosk's prices are off", async () => {
+    await act(async () => find("Prices at the Ducat Kiosk").click())
+    expect(fake.postChoices).toHaveBeenCalledExactlyOnceWith({ kiosk_on: false })
+    await act(async () => fake.receive({ ...SETTINGS, kiosk_on: false }))
+    expect([...document.querySelectorAll<HTMLInputElement>(".limits input")].every(({ disabled }) => disabled)).toBe(true)
 })

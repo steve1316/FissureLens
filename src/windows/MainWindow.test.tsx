@@ -168,7 +168,11 @@ test("updates know when rewards are open, and which version ran last", async () 
     expect(given()).toEqual([true, "0.9.0"])
     await act(async () => shell.receive({ type: "screen_closed" }))
     expect(given()).toEqual([false, "0.9.0"])
+    // An update must not close the app at the Ducat Kiosk either, and a reward screen there stays the reason after the kiosk has gone.
+    await act(async () => shell.receive({ type: "kiosk_read" }))
+    expect(given()![0]).toBe(true)
     await act(async () => shell.receive({ type: "screen_opened" }))
+    await act(async () => shell.receive({ type: "kiosk_closed" }))
     expect(given()![0]).toBe(true)
     // The sidecar died, so nobody will say that the screen was closed.
     shell.link = "starting"

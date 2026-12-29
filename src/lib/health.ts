@@ -60,14 +60,17 @@ export const PROBLEMS: Record<Problem, string> = {
     stream_silent: "The game's log stream did not report the last reward screen, so prices can come late. Press {key} on the reward screen.",
     fullscreen: "Warframe runs in fullscreen mode, which hides the overlay. Set its display mode to Borderless or Windowed.",
     language: "FissureLens can only read English so far. Set the game's language to English in its launcher.",
+    kiosk_not_recognized: "The Ducat Kiosk is open, but FissureLens does not recognize it at this HUD scale or window size. No prices are shown there.",
     prices_offline: "No connection to warframe.market. Your saved prices still show. The next try is within 15 minutes, or press Refresh in Checks.",
     prices_limited: "warframe.market is busy, so the price update takes a break. Your saved prices still show, and it goes on by itself.",
     prices_failed: "The last price update stopped early. Your saved prices still show. The next try is within 15 minutes, or press Refresh in Checks.",
 }
 /** The same when there is nothing saved to show. */
 const NO_PRICES = "There are no prices yet, because the update from warframe.market did not get through. Check your internet connection. FissureLens keeps trying by itself."
-/** The problems that fix themselves. */
-const CALM: Problem[] = ["prices_offline", "prices_limited", "prices_failed"]
+/** The problems with the price update. They fix themselves. */
+const PRICE_PROBLEMS: Problem[] = ["prices_offline", "prices_limited", "prices_failed"]
+/** The problems that the player does not have to act on. The first one that is there gets the message. */
+const CALM: Problem[] = ["kiosk_not_recognized", ...PRICE_PROBLEMS]
 /** What the Refresh button does, or why it does nothing right now. */
 const REFRESH: Record<PriceState["refresh"], string> = {
     ready: "Download all prices again. It takes a few minutes.",
@@ -187,8 +190,8 @@ export function findMessages({ link, status, hotkey }: Health): Message[] {
     if (failed && failed !== "no_reader" && !(failed === "black" && problems.includes("fullscreen"))) {
         todo.push(FAILED[failed])
     }
-    const calm = problems.find((problem) => CALM.includes(problem))
-    if (calm && !prices.have) {
+    const calm = CALM.find((problem) => problems.includes(problem))
+    if (!prices.have && problems.some((problem) => PRICE_PROBLEMS.includes(problem))) {
         todo.push(NO_PRICES)
     }
     if (todo.length) {
@@ -294,6 +297,9 @@ function checkReading({ problems, reads }: StatusEvent, hotkey: Hotkey): Step {
     const last: Read | undefined = reads[0]
     if (problems.includes("reader_broken")) {
         return { name, state: "broken", text: PROBLEMS.reader_broken }
+    }
+    if (problems.includes("kiosk_not_recognized")) {
+        return { name, state: "broken", text: PROBLEMS.kiosk_not_recognized }
     }
     if (!last) {
         return { name, state: "waiting", text: "No reward screen yet." }

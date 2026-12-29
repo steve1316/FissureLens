@@ -1,9 +1,10 @@
-import { type CSSProperties, type KeyboardEvent, type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { type CSSProperties, type KeyboardEvent, type PointerEvent, useEffect, useMemo, useState } from "react"
 import { getPictureUrl } from "../lib/api"
 import { RewardOverlay } from "../overlay/RewardOverlay"
 import { type BestRule, type Look, type Place, limitPlace } from "../overlay/look"
 import { CARD_FRAME, CARD_WIDTH, type GamePart, TIMER, type UnitBox, cardLeft, panelEdge, snap, stripBoxes, tooltipBox } from "../overlay/place"
 import { SAMPLE_TITLES, makeSample } from "../overlay/sample"
+import { useWidth } from "./useWidth"
 
 /** The preview's height for a width of 1. */
 const ASPECT = 400 / 938
@@ -121,7 +122,7 @@ function chooseView(look: Look, prices: UnitBox, tooltip: boolean): View {
  *
  * @param props Which picture.
  */
-function Picture({ name }: PictureProps) {
+export function Picture({ name }: PictureProps) {
     const [url, setUrl] = useState<string>()
     const [loaded, setLoaded] = useState(false)
     const [tries, setTries] = useState(0)
@@ -182,18 +183,8 @@ function GameScreen({ connected, count, tooltip }: GameScreenProps) {
  * @param props The look and what to show around it.
  */
 export function Preview({ look, rule, connected, count, tooltip, gameWidth, covered, onMove, onFit }: Props) {
-    const frame = useRef<HTMLDivElement>(null)
-    const [width, setWidth] = useState(0)
+    const [frame, width] = useWidth()
     const [drag, setDrag] = useState<Drag | null>(null)
-
-    // The observer only reports after the first picture is drawn, and the prices would pop in.
-    useLayoutEffect(() => setWidth(frame.current!.getBoundingClientRect().width), [])
-
-    useEffect(() => {
-        const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width))
-        observer.observe(frame.current!)
-        return () => observer.disconnect()
-    }, [])
 
     const { layout } = look
     const place = drag?.place ?? look.places[layout]

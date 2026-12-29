@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react"
 import { type Hotkey, postChoices, setHotkey } from "../lib/api"
 import { type Pressed, readKeys, sayKey, spellKeys } from "../lib/hotkey"
+import { Keys } from "../windows/Keys"
 
 /** How long Ctrl, Alt and Shift still count after they went up. Nobody lets go of all keys at the same moment. */
 const LET_GO_MS = 500
@@ -156,7 +157,7 @@ export function HotkeyPicker({ hotkey }: Props) {
             <h2>Your hotkey</h2>
             <p>Prices show by themselves. If they ever do not, this key reads the screen at once.</p>
             <div className="row">
-                <kbd className={picking ? "picking" : undefined}>{picking ? "Press the new keys..." : hotkey ? spellKeys(hotkey.key) : "-"}</kbd>
+                <kbd className={picking ? "picking" : undefined}>{picking ? "Press the new keys..." : hotkey ? <Keys name={hotkey.key} /> : "-"}</kbd>
                 <button disabled={!hotkey} onClick={picking ? () => setPicking(false) : onChange}>
                     {picking ? "Cancel" : "Change"}
                 </button>

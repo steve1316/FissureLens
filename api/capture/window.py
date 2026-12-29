@@ -38,6 +38,7 @@ user32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
 user32.ClientToScreen.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
 user32.WindowFromPoint.restype = wintypes.HWND
 user32.WindowFromPoint.argtypes = [wintypes.POINT]
+user32.GetCursorPos.argtypes = [ctypes.POINTER(wintypes.POINT)]
 user32.MonitorFromPoint.restype = wintypes.HMONITOR
 user32.MonitorFromPoint.argtypes = [wintypes.POINT, wintypes.DWORD]
 user32.SetProcessDpiAwarenessContext.argtypes = [ctypes.c_void_p]
@@ -126,6 +127,16 @@ def is_hidden(game: GameWindow, points: list[tuple[int, int]]) -> bool:
         if pid.value != game.pid or not user32.MonitorFromPoint(point, MONITOR_DEFAULTTONULL):
             return True
     return False
+
+
+def find_pointer() -> tuple[int, int] | None:
+    """Ask Windows where the mouse is. Nothing is asked of the game.
+
+    Returns:
+        The place in screen pixels, or `None` when Windows does not say, for example on the lock screen.
+    """
+    point = wintypes.POINT()
+    return (point.x, point.y) if user32.GetCursorPos(ctypes.byref(point)) else None
 
 
 def find_game(title: str | None = None) -> GameWindow | None:

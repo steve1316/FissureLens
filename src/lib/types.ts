@@ -6,7 +6,7 @@ import type { BestRule } from "../overlay/look"
 export type Note = "unsure" | "not_tradable" | "no_price" | "asking" | "few_sales"
 
 /** Something that keeps the app from working at its best. */
-export type Problem = "reader_broken" | "stream_taken" | "stream_silent" | "fullscreen" | "language" | "prices_offline" | "prices_limited" | "prices_failed"
+export type Problem = "reader_broken" | "stream_taken" | "stream_silent" | "fullscreen" | "language" | "kiosk_not_recognized" | "prices_offline" | "prices_limited" | "prices_failed"
 
 /** Why a read found nothing: an empty picture, no names in it, something in front of the game, and so on. */
 export type ReadReason = "no_rewards" | "black" | "hidden" | "no_game" | "no_reader" | "error"
@@ -232,6 +232,10 @@ export interface Choices {
     seen_version: string
     /** Where the main window goes when the player minimizes it. */
     minimize_to: "taskbar" | "tray"
+    /** Whether prices show at the Ducat Kiosk. */
+    kiosk_on: boolean
+    /** From how many platinum on a part is marked there, 1 to 999, by its ducats. A change can hold only some of them. */
+    kiosk_limits: Record<string, number>
 }
 
 /** What the player chose. Sent on every new connection and after every save. */
@@ -262,5 +266,134 @@ export interface HistoryEvent {
     type: "history_changed"
 }
 
+/** One price label under a tile of the Ducat Kiosk. */
+export interface KioskChip {
+    /** The tile's row, where 0 is the first one that can be read. */
+    row: number
+    /** The tile's column, from the left. */
+    column: number
+    /** Left edge in physical pixels from the game window's top left corner. */
+    left: number
+    /** Top edge, measured the same way. */
+    top: number
+    /** Width in physical pixels. */
+    width: number
+    /** Height in physical pixels. */
+    height: number
+    /** The price, or null when there is none. */
+    platinum: number | null
+    /** What the kiosk pays for it, or null when the part is unsure. */
+    ducats: number | null
+    /** Copies sold, or on offer when the note is `asking`. Null without a price. */
+    volume: number | null
+    /** What to be careful about, or null for a solid price. */
+    note: Note | null
+    /** Whether the part is worth more in platinum, by the player's limit for its ducats. */
+    amber: boolean
+}
+
+/** One price label beside a row of the kiosk's sell list. */
+export interface KioskSellListChip {
+    /** Left edge in physical pixels from the game window's top left corner. */
+    left: number
+    /** Top edge, measured the same way. */
+    top: number
+    /** Width in physical pixels. */
+    width: number
+    /** Height in physical pixels. */
+    height: number
+    /** The platinum for every copy in the row, or null when there is no price. */
+    platinum: number | null
+    /** What to be careful about, or null for a solid price. */
+    note: Note | null
+    /** Whether one copy is worth more in platinum, by the player's limit for its ducats. */
+    amber: boolean
+    /** Whether the price is an asking price or has few sales behind it. */
+    weak: boolean
+}
+
+/** The platinum of the whole sell list, beside the game's own total. */
+export interface KioskTotal {
+    /** Left edge in physical pixels from the game window's top left corner. */
+    left: number
+    /** Top edge, measured the same way. */
+    top: number
+    /** Width in physical pixels. */
+    width: number
+    /** Height in physical pixels. */
+    height: number
+    /** `sum` for a number, `not_all_read` while rows are unknown, `no_price` when a row has no price. */
+    state: "sum" | "not_all_read" | "no_price"
+    /** The sum, or null in the other two states. */
+    platinum: number | null
+    /** Whether the sum holds an asking price or one with few sales. */
+    weak: boolean
+    /** How many rows have no price. */
+    missing: number
+}
+
+/** The line above the sell list about parts that are worth more in platinum. */
+export interface KioskWarning {
+    /** Left edge in physical pixels from the game window's top left corner. */
+    left: number
+    /** Top edge, measured the same way. */
+    top: number
+    /** Width in physical pixels. */
+    width: number
+    /** Height in physical pixels. */
+    height: number
+    /** `exact` for a whole sell list, `at_least` while rows are unknown or unpriced, `unread` when nothing is marked yet but rows are unknown. */
+    kind: "exact" | "at_least" | "unread"
+    /** How many parts are marked among the rows that are known. */
+    count: number
+    /** How many rows have no price. */
+    missing: number
+}
+
+/** Everything of ours that belongs on the Ducat Kiosk right now. It replaces what was there. */
+export interface KioskReadEvent {
+    /** Tells the events apart. */
+    type: "kiosk_read"
+    /** The kiosk session's number. */
+    session: number
+    /** Where the game is. */
+    window: GameArea
+    /** Physical pixels per unit. */
+    scale: number
+    /** Age of the oldest price shown in seconds, or null when none is shown. */
+    price_age_s: number | null
+    /** Left edge of the line about old prices. */
+    age_left: number
+    /** Its middle, from the window's top edge. */
+    age_top: number
+    /** The labels under the tiles. */
+    chips: KioskChip[]
+    /** The labels beside the sell list's rows. */
+    sell_list: KioskSellListChip[]
+    /** The sell list's platinum, or null when the sell list cannot be read. */
+    total: KioskTotal | null
+    /** The line above the sell list, or null when there is nothing to say. */
+    warning: KioskWarning | null
+}
+
+/** A part of the kiosk moved or is covered, so its labels have to go at once. */
+export interface KioskHiddenEvent {
+    /** Tells the events apart. */
+    type: "kiosk_hidden"
+    /** The kiosk session's number. */
+    session: number
+    /** Which labels: under the tiles, beside the sell list, or everything. */
+    part: "grid" | "sell_list" | "all"
+}
+
+/** The Ducat Kiosk is gone. */
+export interface KioskClosedEvent {
+    /** Tells the events apart. */
+    type: "kiosk_closed"
+    /** The kiosk session's number. */
+    session: number
+}
+
 /** Everything that can arrive. */
-export type ApiEvent = HistoryEvent | SettingsEvent | SampleEvent | StatusEvent | ScreenOpenedEvent | RewardsReadEvent | ReadFailedEvent | ScreenClosedEvent
+export type ApiEvent =
+    HistoryEvent | SettingsEvent | SampleEvent | StatusEvent | ScreenOpenedEvent | RewardsReadEvent | ReadFailedEvent | ScreenClosedEvent | KioskReadEvent | KioskHiddenEvent | KioskClosedEvent

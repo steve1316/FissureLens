@@ -6,6 +6,7 @@ events, so change both together.
 """
 
 import logging
+import os
 import sys
 import threading
 import time
@@ -16,6 +17,7 @@ from contextlib import closing
 from pathlib import Path
 from typing import NamedTuple
 
+from api.capture.grab import grab_screen
 from api.capture.grab import grab_strip
 from api.capture.reader import HOTKEY_LIMIT_S
 from api.capture.reader import SIGNAL_LIMIT_S
@@ -23,6 +25,7 @@ from api.capture.reader import Outcome
 from api.capture.reader import read_until_stable
 from api.capture.window import GameWindow
 from api.capture.window import find_game
+from api.capture.window import find_pointer
 from api.capture.window import is_hidden
 from api.catalog.catalog import Item
 from api.catalog.match import Matcher
@@ -30,6 +33,12 @@ from api.events import make_area
 from api.events import make_read_event
 from api.history.history import History
 from api.history.recorder import Recorder
+from api.kiosk.places import find_kiosk
+from api.kiosk.places import reads_title
+from api.kiosk.runner import Runner
+from api.kiosk.runner import grab_title
+from api.kiosk.session import Session
+from api.kiosk.session import Step
 from api.layout.config import LOG_FILE
 from api.layout.config import read_config
 from api.layout.config import read_language
@@ -48,6 +57,7 @@ from api.store.db import REHEARSAL_DB_NAME
 from api.store.db import open_db
 from api.store.settings import Settings
 from api.trigger.debug_stream import DebugStream
+from api.trigger.lines import KIOSK_SIGNALS
 from api.trigger.lines import Signal
 from api.trigger.log_tail import LogTail
 from api.trigger.screen import Action
@@ -64,6 +74,20 @@ LOG = "log"
 HOTKEY = "hotkey"
 # The game's window changed while its prices were showing.
 RESIZE = "resize"
+# Time ran out.
+CLOCK = "clock"
+# What the screen shows.
+SCREEN = "screen"
+# The one look at the screen when the app has just started.
+START = "start"
+SETTINGS = "settings"
+
+# A kiosk that the game announced and that is still not recognized after this long is worth a message.
+KIOSK_LIMIT_S = 3
+# With this set in the environment, the game's lines about the kiosk are ignored. It is for trying the hotkey on its own.
+NO_KIOSK_LINES_ENV = "FISSURELENS_NO_KIOSK_LINES"
+# How often the kiosk's thread looks whether the OCR models have loaded.
+ENGINE_WAIT_S = 0.1
 
 # How far the HUD scale measured on a reward screen may be from the saved one and still be the same. The measuring is rarely off by more than 0.01.
 SAME_HUD = 0.025
@@ -121,6 +145,19 @@ class Service:
         self._save_lock = threading.Lock()
         self._lock = threading.RLock()
         self._screen = Screen()
+        # The Ducat Kiosk. It is never open together with a reward screen.
+        self._kiosk = Session()
+        # Reads the kiosk of the running session. `None` between sessions and until the OCR models have loaded.
+        self._runner: Runner | None = None
+        # Whether the game has said that the running session's grid has its tiles.
+        self._kiosk_filled = False
+        # When the game announced the running session, or `None` when something else opened it or its kiosk was recognized once.
+        self._kiosk_waits_since: float | None = None
+        # What is on the kiosk now, for a window that connects late.
+        self._kiosk_shown: dict | None = None
+        # The OCR models, once the reader thread has loaded them. The reader and the kiosk share them, one at a time.
+        self._engine: OcrEngine | None = None
+        self._engine_lock = threading.Lock()
         # The last screen that the windows were told about.
         self._number = 0
         # When that screen opened, as a Unix time.
@@ -152,7 +189,7 @@ class Service:
         self._set_items(items)
         self._stream = DebugStream(lambda: self._pid, lambda signal: self._on_signal(STREAM, signal))
         self._log_tail = LogTail(LOG_FILE, lambda signal: self._on_signal(LOG, signal))
-        self._prices = PriceWorker(data_dir, book, lambda: self._screen.is_open, self._set_items)
+        self._prices = PriceWorker(data_dir, book, lambda: self._screen.is_open or self._kiosk.is_open, self._set_items)
         # A rehearsal's rewards are not the player's.
         history_path = data_dir / (REHEARSAL_DB_NAME if title else DB_NAME)
         self._recorder = Recorder(history_path, title, self._tell_history)
@@ -180,6 +217,10 @@ class Service:
             if self._job:
                 return
             now = time.monotonic()
+            if self._kiosk.is_open and not self._kiosk.is_paused:
+                self._act_kiosk(self._kiosk.start(), HOTKEY)
+                return
+            # At a kiosk that no line announced, the read itself finds out where it is.
             self._act(self._screen.hotkey(now), now, HOTKEY)
 
     def note_shown(self, screen: int, covers_pick: bool) -> None:
@@ -205,12 +246,21 @@ class Service:
             changes: The new values by their name in `Settings`. Everything else stays as it is, because several windows save.
         """
         with self._save_lock:
+            if "kiosk_limits" in changes:
+                # Every limit has its own box, so only the one that changed is sent.
+                changes = {**changes, "kiosk_limits": {**self._settings.kiosk_limits, **changes["kiosk_limits"]}}
             settings = self._settings._replace(**changes)
             with closing(open_db(self._data_dir / DB_NAME)) as db:
                 store.save_settings(db, settings)
             with self._lock:
+                turned_on = settings.kiosk_on and not self._settings.kiosk_on
                 self._settings = settings
                 self._send(self._describe_settings())
+                if not settings.kiosk_on:
+                    self._act_kiosk(self._kiosk.close(), SETTINGS)
+            if turned_on and self._engine:
+                # The player may stand at the kiosk already, and no line will say so again.
+                threading.Thread(target=self._look_at_start, args=(self._engine,), name="kiosk look", daemon=True).start()
 
     def refresh_prices(self) -> None:
         """Download every price again, because the player does not want to wait until the old ones expire."""
@@ -254,7 +304,8 @@ class Service:
         """
         with self._lock:
             opened = [{"type": "screen_opened", "screen": self._number}] if self._screen.is_open else []
-            return [self._describe_settings(), self._status()] + opened + ([self._shown] if self._shown else [])
+            shown = [event for event in (self._shown, self._kiosk_shown) if event]
+            return [self._describe_settings(), self._status()] + opened + shown
 
     def _tell_history(self) -> None:
         """Tell the windows that the history has changed. The recorder calls it on its own thread."""
@@ -288,9 +339,104 @@ class Service:
             log.info("Line from the %s: %s%s, %d stream messages so far", source, signal.value, " (repeated)" if repeated else "", self._stream.messages)
             if repeated:
                 return
+            if signal in KIOSK_SIGNALS:
+                if os.environ.get(NO_KIOSK_LINES_ENV) or not self._settings.kiosk_on:
+                    return
+                # A screen that only the hotkey opened is a guess. The kiosk's own line is not, so it wins.
+                if signal is Signal.KIOSK_OPEN and self._screen.is_open and self._screen.by_hotkey:
+                    self._act(self._screen.close(), now, source)
+                # A real reward screen is the one that is short on time, so the kiosk waits for it.
+                if not self._screen.is_open:
+                    self._act_kiosk(self._kiosk.signal(signal), source)
+                return
             if signal is Signal.GOT:
                 self._stream_silent = source == LOG and self._stream.owned
+            if signal is not Signal.CLOSE:
+                self._act_kiosk(self._kiosk.close(), source)
             self._act(self._screen.signal(signal, now), now, source)
+
+    def _act_kiosk(self, step: Step | None, source: str) -> None:
+        """Carry out what the kiosk's state machine decided. Call it with the lock held.
+
+        Args:
+            step: The decision.
+            source: What caused it: `stream`, `log`, `hotkey`, `screen`, `start`, `settings`, or `clock` for a session that was paused too long.
+        """
+        if step is None:
+            return
+        number = self._kiosk.number
+        log.info("Kiosk %d: %s, from the %s", number, step.value, source)
+        if step is Step.OPEN:
+            self._kiosk_filled, self._kiosk_shown = False, None
+            self._kiosk_waits_since = time.monotonic() if source in (STREAM, LOG) else None
+            threading.Thread(target=self._run_kiosk, args=(number,), name="kiosk", daemon=True).start()
+        elif step is Step.READ:
+            self._kiosk_filled = True
+            if self._runner:
+                self._runner.read_again()
+        elif step is Step.PAUSE:
+            self._kiosk_shown = None
+            self._send({"type": "kiosk_hidden", "session": number, "part": "all"})
+        elif step is Step.CLOSE:
+            self._runner, self._kiosk_shown, self._kiosk_waits_since = None, None, None
+            self._send({"type": "kiosk_closed", "session": number})
+
+    def _run_kiosk(self, number: int) -> None:
+        """Read the kiosk until its session ends. This thread lives for one session.
+
+        Args:
+            number: The session's number.
+        """
+        while self._engine is None:
+            if self._reader_broken or not self._is_kiosk(number):
+                return
+            time.sleep(ENGINE_WAIT_S)
+        runner = Runner(self._engine, self._engine_lock, self._matcher, self._book, lambda event: self._send_kiosk(number, event), lambda recognized: self._see_kiosk(number, recognized))
+        with self._lock:
+            if not self._is_kiosk(number):
+                return
+            self._runner = runner
+            # The line about the grid may have come while the models were loading.
+            if self._kiosk_filled:
+                runner.read_again()
+        runner.run(self._kiosk, self._find_game, self._hud_scale, lambda: self._settings.kiosk_limits, find_pointer)
+
+    def _is_kiosk(self, number: int) -> bool:
+        """Check whether a kiosk session is still the running one.
+
+        Args:
+            number: The session's number.
+
+        Returns:
+            Whether it is open and no newer one has begun.
+        """
+        return self._kiosk.is_open and self._kiosk.number == number
+
+    def _send_kiosk(self, number: int, event: dict) -> None:
+        """Send what a kiosk session read, unless that session has ended in the meantime. The kiosk's thread calls it.
+
+        Args:
+            number: The session that the event belongs to.
+            event: The event for the overlay.
+        """
+        with self._lock:
+            if self._is_kiosk(number):
+                # A window that connects late needs the chips, but not the news that some went away.
+                self._kiosk_shown = event if event["type"] == "kiosk_read" else None
+                self._send(event)
+
+    def _see_kiosk(self, number: int, recognized: bool) -> None:
+        """Take in whether a kiosk session could just see the kiosk on screen. The kiosk's thread calls it.
+
+        Args:
+            number: The session that looked.
+            recognized: Whether the kiosk was there.
+        """
+        with self._lock:
+            if self._is_kiosk(number):
+                if recognized:
+                    self._kiosk_waits_since = None
+                self._act_kiosk(self._kiosk.seen(recognized, time.monotonic()), SCREEN)
 
     def _act(self, action: Action | None, now: float, source: str = "") -> None:
         """Carry out what the state machine decided. Call it with the lock held.
@@ -333,23 +479,32 @@ class Service:
         try:
             engine = OcrEngine()
             engine.warm_up()
+            self._engine = engine
         except Exception:
             log.exception("The OCR models did not load")
             self._reader_broken = True
+        self._look_at_start(engine)
         while True:
             with self._job_ready:
                 self._job_ready.wait_for(lambda: self._job)
                 job = self._job
             try:
-                event, outcome = self._read(engine, job)
+                with self._engine_lock:
+                    answer = self._answer(engine, job)
             except Exception:
                 log.exception("Screen %d: the read broke", job.screen)
-                event, outcome = self._fail(job, "error", self._game), Outcome(None, "error", 0, 0)
+                answer = self._fail(job, "error", self._game), Outcome(None, "error", 0, 0)
             with self._lock:
                 # The screen closed, or a newer read took over.
                 if self._job is not job:
                     continue
                 self._job = None
+                if answer is None:
+                    now = time.monotonic()
+                    self._act(self._screen.close(), now, HOTKEY)
+                    self._act_kiosk(self._kiosk.start(), HOTKEY)
+                    continue
+                event, outcome = answer
                 total_ms = round((time.monotonic() - job.asked_at) * 1000)
                 cards = event.get("cards", [])
                 read = {
@@ -363,6 +518,10 @@ class Service:
                     "shown_at": None,
                 }
                 self._reads.appendleft(read)
+                if event["type"] == "rewards_read":
+                    # Rewards on screen prove that a kiosk session is left over from a missed closing line.
+                    # The overlay empties itself when a kiosk closes, so this goes before the rewards.
+                    self._act_kiosk(self._kiosk.close(), job.source)
                 self._shown, self._shown_area = event, event["window"]
                 self._send(event)
                 if event["type"] == "rewards_read":
@@ -370,6 +529,61 @@ class Service:
                 else:
                     self._screen.fail(time.monotonic())
                 self._send(self._status())
+
+    def _look_at_start(self, engine: OcrEngine | None) -> None:
+        """Look once for a Ducat Kiosk that was open before the app started or its prices were turned on, because no line will announce that one.
+
+        Args:
+            engine: The loaded OCR models, or `None` when they did not load.
+        """
+        try:
+            with self._engine_lock:
+                at_kiosk = self._sees_kiosk(engine, thorough=True)
+        except Exception:
+            log.exception("The look for a kiosk at the start broke")
+            return
+        with self._lock:
+            if at_kiosk and not self._screen.is_open and not self._kiosk.is_open:
+                self._act_kiosk(self._kiosk.start(), START)
+
+    def _answer(self, engine: OcrEngine | None, job: Job) -> tuple[dict, Outcome] | None:
+        """Read what a job asks for. The hotkey also works at the Ducat Kiosk, so a hotkey job looks for that too. Call it with the models' lock held.
+
+        Args:
+            engine: The loaded OCR models, or `None` when they did not load.
+            job: What to read.
+
+        Returns:
+            The event for the overlay and how the read went, or `None` when the player pressed the hotkey at the Ducat Kiosk.
+        """
+        by_hotkey = job.source == HOTKEY
+        # The quick look costs a reward screen a few milliseconds.
+        if by_hotkey and self._sees_kiosk(engine, thorough=False):
+            return None
+        event, outcome = self._read(engine, job)
+        # The quick look trusts the saved HUD scale, which can be old. With no rewards in sight there is time for the thorough one.
+        if by_hotkey and outcome.reason == "no_rewards" and self._sees_kiosk(engine, thorough=True):
+            return None
+        return event, outcome
+
+    def _sees_kiosk(self, engine: OcrEngine | None, thorough: bool) -> bool:
+        """Check whether the Ducat Kiosk is on screen. It uses nothing but memory and the screen. Call it with the models' lock held.
+
+        Args:
+            engine: The loaded OCR models, or `None` when they did not load.
+            thorough: Whether to measure the HUD scale from the tiles first. That takes about 0.2 s, and it works when the saved HUD scale is old.
+
+        Returns:
+            Whether the kiosk's title can be read.
+        """
+        game = self._find_game()
+        if not engine or not game or not self._settings.kiosk_on:
+            return False
+        window = Window(game.width, game.height)
+        if thorough:
+            return find_kiosk(engine, grab_screen(game.left, game.top, game.width, game.height), window, self._hud_scale()) is not None
+        scale = base_scale(window) * self._hud_scale()
+        return reads_title(engine, grab_title(game, scale), scale)
 
     def _read(self, engine: OcrEngine | None, job: Job) -> tuple[dict, Outcome]:
         """Read one screen. It uses nothing but memory and the screen.
@@ -449,6 +663,7 @@ class Service:
             try:
                 with self._lock:
                     self._act(self._screen.tick(now), now)
+                    self._act_kiosk(self._kiosk.tick(now), CLOCK)
                 self._follow_game(now)
                 if now >= next_status:
                     next_status = now + STATUS_S
@@ -553,6 +768,10 @@ class Service:
             "fullscreen": "FULLSCREEN" in (self._window_mode() or ""),
             "language": self._language not in (None, "en"),
         }
+        waits = self._kiosk_waits_since
+        # A black picture or another language explains it better.
+        puzzled = bool(self._runner and self._runner.is_puzzled) and waits is not None and time.monotonic() - waits >= KIOSK_LIMIT_S
+        problems["kiosk_not_recognized"] = puzzled and not problems["fullscreen"] and not problems["language"]
         run = self._recorder.totals
         found = [code for code, present in problems.items() if present]
         return {

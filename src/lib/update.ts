@@ -42,7 +42,7 @@ export interface UpdateState {
  * Look for updates once a day, and install one when the player asks for it. None of it happens while a reward screen is open. A download stops then,
  * and starts over when the screen is closed.
  *
- * @param rewardsOpen Whether a reward screen is open.
+ * @param rewardsOpen Whether a reward screen or the Ducat Kiosk is open.
  * @param seen The version that ran last, which is empty on the very first start. Null before the settings are there.
  * @returns How things are.
  */

@@ -2,7 +2,7 @@
 import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
-import type { ApiEvent, RewardsReadEvent, SettingsEvent } from "../lib/types"
+import type { ApiEvent, KioskReadEvent, RewardsReadEvent, SettingsEvent } from "../lib/types"
 import { OverlayWindow } from "./OverlayWindow"
 import { defaultLook, makeDocument } from "./look"
 import { HIDE_SAMPLE, SAMPLE_MS } from "./sample"
@@ -34,7 +34,17 @@ const PRICES: RewardsReadEvent = {
     cards: [{ left: 100, top: 200, width: 320, height: 320, name: "Lex Prime Barrel", platinum: 12, ducats: 45, volume: 64, note: null, vaulted: false, best: true }],
 }
 
-const SETTINGS: SettingsEvent = { type: "settings", best_rule: "platinum", overlay: null, hotkey: "Ctrl+F8", setup_done: true, seen_version: "", minimize_to: "taskbar" }
+const SETTINGS: SettingsEvent = {
+    type: "settings",
+    best_rule: "platinum",
+    overlay: null,
+    hotkey: "Ctrl+F8",
+    setup_done: true,
+    seen_version: "",
+    minimize_to: "taskbar",
+    kiosk_on: true,
+    kiosk_limits: { "15": 5, "25": 5, "45": 10, "65": 10, "100": 20 },
+}
 const SAMPLE: ApiEvent = { type: "sample", count: 4, window: PRICES.window, scale: 1.33 }
 
 /** The connection that the window opened last. */
@@ -155,4 +165,36 @@ test("the editor can take samples away, but never real prices", async () => {
 test("a failed read says so on the game", async () => {
     await send({ type: "read_failed", screen: 1, reason: "no_rewards", window: PRICES.window, scale: 1.33 })
     expect(document.body.textContent).toBe("No item names found. Press Ctrl+F8 to try again.")
+})
+
+test("the kiosk's halves go one at a time, and new labels do not move the window", async () => {
+    const place = { left: 100, top: 200, width: 240, height: 36 }
+    const read: KioskReadEvent = {
+        type: "kiosk_read",
+        session: 1,
+        window: PRICES.window,
+        scale: 1.33,
+        price_age_s: 60,
+        age_left: 0,
+        age_top: 0,
+        chips: [{ ...place, row: 0, column: 0, platinum: 12, ducats: 45, volume: 64, note: null, amber: false }],
+        sell_list: [{ ...place, platinum: 77, note: null, amber: false, weak: false }],
+        total: null,
+        warning: null,
+    }
+    await send(read)
+    await send({ ...read, chips: [{ ...read.chips[0], platinum: 13 }] })
+    expect(overlay.setPosition).toHaveBeenCalledOnce()
+    expect(document.body.textContent).toContain("13p")
+
+    await send({ type: "kiosk_hidden", session: 1, part: "grid" })
+    expect(document.body.textContent).toBe("77p")
+    await send(read)
+    await send({ type: "kiosk_hidden", session: 1, part: "sell_list" })
+    expect(document.body.textContent).toContain("12p")
+    expect(document.body.textContent).not.toContain("77p")
+
+    await send({ type: "kiosk_closed", session: 1 })
+    expect(document.body.textContent).toBe("")
+    await vi.waitFor(() => expect(overlay.hide).toHaveBeenCalledOnce())
 })

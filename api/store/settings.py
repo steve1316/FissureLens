@@ -22,12 +22,18 @@ HOTKEY_KEY = "hotkey"
 SETUP_DONE_KEY = "setup_done"
 SEEN_VERSION_KEY = "seen_version"
 MINIMIZE_TO_KEY = "minimize_to"
+KIOSK_ON_KEY = "kiosk_on"
+KIOSK_LIMITS_KEY = "kiosk_limits"
 
 # The hotkey before the player picks one. Some keyboards get another one, see `api/keyboard.py`.
 DEFAULT_HOTKEY = "`"
 # No key combination or version is longer than this.
 MAX_HOTKEY = 40
 MAX_VERSION = 20
+# From how many platinum on a part at the Ducat Kiosk is marked, by what the kiosk pays for it. These are the only values it pays.
+KIOSK_LIMITS = {15: 5, 25: 5, 45: 10, 65: 10, 100: 20}
+# The highest limit that the player can set.
+MAX_KIOSK_LIMIT = 999
 
 log = logging.getLogger("fissurelens")
 
@@ -47,6 +53,30 @@ class Settings(NamedTuple):
     seen_version: str = ""
     # `taskbar` or `tray`.
     minimize_to: str = TASKBAR
+    # Whether prices show at the Ducat Kiosk.
+    kiosk_on: bool = True
+    # From how many platinum on a part is marked there, by its ducats. Never change it in place, because the defaults are shared.
+    kiosk_limits: dict[int, int] = KIOSK_LIMITS
+
+
+def parse_limits(text: str) -> dict[int, int] | None:
+    """Read the saved platinum limits.
+
+    Args:
+        text: What the database holds.
+
+    Returns:
+        One limit for every ducat value, or `None` when one is missing or wrong.
+    """
+    try:
+        saved = json.loads(text)
+    except ValueError:
+        return None
+    if not isinstance(saved, dict) or set(saved) != {str(ducats) for ducats in KIOSK_LIMITS}:
+        return None
+    if not all(type(limit) is int and 1 <= limit <= MAX_KIOSK_LIMIT for limit in saved.values()):
+        return None
+    return {ducats: saved[str(ducats)] for ducats in KIOSK_LIMITS}
 
 
 def load_settings(db: sqlite3.Connection, default_hotkey: str = DEFAULT_HOTKEY) -> Settings:
@@ -87,7 +117,17 @@ def load_settings(db: sqlite3.Connection, default_hotkey: str = DEFAULT_HOTKEY) 
     if minimize_to not in (TASKBAR, TRAY):
         log.warning("The saved place for the minimized window is damaged, so the default is used")
         minimize_to = TASKBAR
-    return Settings(best_rule, overlay, hotkey, setup_done == "1", seen_version, minimize_to)
+    kiosk_on = rows.get(KIOSK_ON_KEY, "1")
+    if kiosk_on not in ("0", "1"):
+        log.warning("The saved switch for the Ducat Kiosk is damaged, so the default is used")
+        kiosk_on = "1"
+    kiosk_limits = KIOSK_LIMITS
+    if KIOSK_LIMITS_KEY in rows:
+        kiosk_limits = parse_limits(rows[KIOSK_LIMITS_KEY])
+        if kiosk_limits is None:
+            log.warning("The saved platinum limits for the Ducat Kiosk are damaged, so the defaults are used")
+            kiosk_limits = KIOSK_LIMITS
+    return Settings(best_rule, overlay, hotkey, setup_done == "1", seen_version, minimize_to, kiosk_on == "1", kiosk_limits)
 
 
 def save_settings(db: sqlite3.Connection, settings: Settings) -> None:
@@ -103,6 +143,8 @@ def save_settings(db: sqlite3.Connection, settings: Settings) -> None:
         (SETUP_DONE_KEY, str(int(settings.setup_done))),
         (SEEN_VERSION_KEY, settings.seen_version),
         (MINIMIZE_TO_KEY, settings.minimize_to),
+        (KIOSK_ON_KEY, str(int(settings.kiosk_on))),
+        (KIOSK_LIMITS_KEY, json.dumps(settings.kiosk_limits)),
     ]
     if settings.overlay is not None:
         rows.append((OVERLAY_KEY, json.dumps(settings.overlay)))

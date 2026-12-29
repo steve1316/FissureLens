@@ -61,3 +61,24 @@ test("a button changes only its own part of the look", () => {
     act(() => button.click())
     expect(change.mock.lastCall![0]).toEqual({ bestRule: "platinum", look: { ...defaultLook(), layout: "one_line" } })
 })
+
+test("the kiosk has a view of its own, and Reset there leaves the reward layout alone", async () => {
+    const look = { ...defaultLook(), layout: "panel" as const, size: 130, kiosk: { ...defaultLook().kiosk, sellList: false } }
+    await render(look)
+    const click = (name: string) =>
+        act(() =>
+            Array.from(document.querySelectorAll("button"))
+                .find(({ textContent }) => textContent === name)!
+                .click(),
+        )
+    click("Ducat Kiosk")
+    expect(document.body.textContent).toContain("Open the Ducat Kiosk in the game.")
+    act(() => document.querySelector<HTMLInputElement>("input.switch:not(:checked):not(:disabled)")!.click())
+    expect(change.mock.lastCall![0].look).toEqual({ ...look, kiosk: { ...look.kiosk, sellList: true } })
+
+    click("Reset")
+    expect(change.mock.lastCall![0].look).toEqual({ ...defaultLook(), layout: "panel" })
+    click("Rewards")
+    click("Reset")
+    expect(change.mock.lastCall![0].look).toEqual({ ...defaultLook(), kiosk: look.kiosk })
+})

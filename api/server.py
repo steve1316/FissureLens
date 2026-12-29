@@ -25,7 +25,9 @@ from pydantic import field_validator
 
 from api.layout.fit import MAX_REWARDS
 from api.service import Service
+from api.store.settings import KIOSK_LIMITS
 from api.store.settings import MAX_HOTKEY
+from api.store.settings import MAX_KIOSK_LIMIT
 from api.store.settings import MAX_VERSION
 
 # Where the windows load their pages from: the development server, and the built app.
@@ -63,6 +65,28 @@ class NewChoices(BaseModel):
     seen_version: str | None = Field(None, max_length=MAX_VERSION)
     # Where the main window goes when the player minimizes it.
     minimize_to: Literal["taskbar", "tray"] | None = None
+    # Whether prices show at the Ducat Kiosk.
+    kiosk_on: bool | None = None
+    # From how many platinum on a part is marked there, by its ducats. Only the ones that change.
+    kiosk_limits: dict[int, Annotated[int, Field(ge=1, le=MAX_KIOSK_LIMIT)]] | None = None
+
+    @field_validator("kiosk_limits")
+    @classmethod
+    def check_ducats(cls, limits: dict[int, int] | None) -> dict[int, int] | None:
+        """Refuse a ducat value that the kiosk never pays.
+
+        Args:
+            limits: What was sent.
+
+        Returns:
+            The same.
+
+        Raises:
+            ValueError: If one is unknown.
+        """
+        if limits and not limits.keys() <= KIOSK_LIMITS.keys():
+            raise ValueError("The kiosk does not pay that many ducats")
+        return limits
 
 
 class Sample(BaseModel):
